@@ -20,6 +20,9 @@ strip of sky showing below it.
 - **The owl's body runs past the icon's bottom edge.** It continues to the
   edge of the full 108 dp adaptive layer, so whichever mask the launcher
   applies cuts the owl.
+- **The moon is centred on the icon**, so it is concentric with every round
+  crop of it: the launcher's mask, the splash, the round logo and the
+  favicon.
 - **The face stays inside the adaptive icon's safe zone**, so round, squircle
   and square masks all keep the ear tufts.
 - **Where each version is used:**
