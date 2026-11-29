@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Noctua's logo in the app (the sign-in screen): the app icon, round. The web's noctua.png is the same drawing. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <group
+        android:translateX="-18"
+        android:translateY="-18">
+    <clip-path android:pathData="M 18 54 A 36 36 0 1 0 90 54 A 36 36 0 1 0 18 54 Z" />
+        <group
+            android:scaleX="0.36"
+            android:scaleY="0.36"
+            android:translateX="54"
+            android:translateY="90">
+            <path android:pathData="M -150 -250 H 150 V 50 H -150 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient android:type="linear" android:startX="-150" android:startY="-250" android:endX="150" android:endY="50">
+                        <item android:color="#FF3B44A6" android:offset="0" />
+                        <item android:color="#FF151A50" android:offset="1" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <path android:pathData="M -95 -100 A 95 95 0 1 0 95 -100 A 95 95 0 1 0 -95 -100 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient android:type="radial" android:centerX="0" android:centerY="-100" android:gradientRadius="95">
+                        <item android:color="#59FFF3C4" android:offset="0" />
+                        <item android:color="#59FFF3C4" android:offset="0.6" />
+                        <item android:color="#00FFF3C4" android:offset="1" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <path
+                android:fillColor="#FFF6ECC9"
+                android:pathData="M -80 -100 A 80 80 0 1 0 80 -100 A 80 80 0 1 0 -80 -100 Z" />
+            <path
+                android:fillColor="#FFEBDFB6"
+                android:pathData="M 42 -138 A 6 6 0 1 0 54 -138 A 6 6 0 1 0 42 -138 Z M -66 -70 A 8 8 0 1 0 -50 -70 A 8 8 0 1 0 -66 -70 Z" />
+            <path
+                android:fillColor="#FFFFE7A6"
+                android:pathData="M -72.4 -160 A 2.4 2.4 0 1 0 -67.6 -160 A 2.4 2.4 0 1 0 -72.4 -160 Z M 76.2 -58 A 1.8 1.8 0 1 0 79.8 -58 A 1.8 1.8 0 1 0 76.2 -58 Z M -81.6 -48 A 1.6 1.6 0 1 0 -78.4 -48 A 1.6 1.6 0 1 0 -81.6 -48 Z" />
+        </group>
+        <group
+            android:scaleX="0.3168"
+            android:scaleY="0.3168"
+            android:translateX="54"
+            android:translateY="85.334">
+            <path
+                android:fillColor="#FF262A74"
+                android:pathData="M -40 -98 C -66 -84 -72 -40 -60 0 L -64 90 L 64 90 L 60 0 C 72 -40 66 -84 40 -98 Z" />
+            <path
+                android:fillColor="#FF2F3389"
+                android:pathData="M -50 90 L -50 0 C -56 -70 -38 -118 0 -118 C 38 -118 56 -70 50 0 L 50 90 Z" />
+            <path
+                android:fillColor="#FFF3E7CD"
+                android:pathData="M -34 90 L -32 0 C -34 -40 -22 -88 0 -90 C 22 -88 34 -40 32 0 L 34 90 Z" />
+            <path
+                android:pathData="M -17 -74 q 5 5 10 0 M 7 -74 q 5 5 10 0 M -5 -62 q 5 5 10 0 M -21 -50 q 5 5 10 0 M 11 -50 q 5 5 10 0 M -5 -38 q 5 5 10 0 M -21 -26 q 5 5 10 0 M 11 -26 q 5 5 10 0 M -5 -14 q 5 5 10 0"
+                android:strokeColor="#FFD6C29A"
+                android:strokeWidth="2.4"
+                android:strokeLineCap="round" />
+            <path
+                android:fillColor="#FF2F3389"
+                android:pathData="M -46 -156 L -38 -190 L -22 -168 Z M 46 -156 L 38 -190 L 22 -168 Z" />
+            <path
+                android:fillColor="#FF2F3389"
+                android:pathData="M -50 -138 A 50 40 0 1 0 50 -138 A 50 40 0 1 0 -50 -138 Z" />
+            <path
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M -34.5 -138 A 15.5 15.5 0 1 0 -3.5 -138 A 15.5 15.5 0 1 0 -34.5 -138 Z M 3.5 -138 A 15.5 15.5 0 1 0 34.5 -138 A 15.5 15.5 0 1 0 3.5 -138 Z" />
+            <path
+                android:fillColor="#FFF4BD2A"
+                android:pathData="M -30 -138 A 11 11 0 1 0 -8 -138 A 11 11 0 1 0 -30 -138 Z M 8 -138 A 11 11 0 1 0 30 -138 A 11 11 0 1 0 8 -138 Z" />
+            <path
+                android:fillColor="#FF1A1C45"
+                android:pathData="M -25.5 -138 A 6.5 6.5 0 1 0 -12.5 -138 A 6.5 6.5 0 1 0 -25.5 -138 Z M 12.5 -138 A 6.5 6.5 0 1 0 25.5 -138 A 6.5 6.5 0 1 0 12.5 -138 Z" />
+            <path
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M -23.2 -140.5 A 2.2 2.2 0 1 0 -18.8 -140.5 A 2.2 2.2 0 1 0 -23.2 -140.5 Z M 14.8 -140.5 A 2.2 2.2 0 1 0 19.2 -140.5 A 2.2 2.2 0 1 0 14.8 -140.5 Z" />
+            <path
+                android:fillColor="#FFE59C34"
+                android:pathData="M -6 -125 L 6 -125 L 0 -112 Z" />
+        </group>
+    </group>
+</vector>
