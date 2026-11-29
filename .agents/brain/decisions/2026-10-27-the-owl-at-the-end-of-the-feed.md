@@ -27,6 +27,8 @@ was more than the panel needs.
   NOAA's approximation, within about a minute), compared as instants, so
   the device's time zone and summer time need no handling.
   The stars are decoration only, the same every night, tied to no data.
+  *2026-11-29:* the season, the day's weather, visitors and marked days
+  join them (`2026-11-29-the-owls-year.md`).
 - **The pull is the owl's**: eyes widen and look up, the branch bends, ear
   tufts pop up (with a haptic tick) at the threshold. Letting go sends it up
   out of the sky; a small owl crosses the moon while the refresh runs. If the

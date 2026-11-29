@@ -47,6 +47,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import io.github.numynox.nexus.noctua.ui.feed.owl.FeetY
+import io.github.numynox.nexus.noctua.ui.feed.owl.FirefliesCentre
+import io.github.numynox.nexus.noctua.ui.feed.owl.Marked
+import io.github.numynox.nexus.noctua.ui.feed.owl.OwlDay
+import io.github.numynox.nexus.noctua.ui.feed.owl.Visitor
+import io.github.numynox.nexus.noctua.ui.feed.owl.Weather
+import io.github.numynox.nexus.noctua.ui.feed.owl.butterflyAt
+import io.github.numynox.nexus.noctua.ui.feed.owl.flyingVisitorAt
+import io.github.numynox.nexus.noctua.ui.feed.owl.owlDayAt
+import io.github.numynox.nexus.noctua.ui.feed.owl.perchedAt
+import io.github.numynox.nexus.noctua.ui.feed.owl.watchPoint
 import io.github.numynox.nexus.noctua.ui.feed.owl.OwlMotion
 import io.github.numynox.nexus.noctua.ui.feed.owl.OwlScene
 import io.github.numynox.nexus.noctua.ui.feed.owl.SceneFrame
@@ -123,6 +133,10 @@ class EndPull(private val threshold: Float, private val onRefresh: () -> Unit) :
  * refresh finds some the list starts over at its top and the owl is out of
  * sight; when it finds none the owl comes back and shakes its head. A few
  * small things answer a tap or a long press.
+ *
+ * Through the year the branch greens, turns and goes bare, and each day
+ * brings its weather, some days a visitor and a few marked days something
+ * more (owl/OwlYear.kt) — the same on the web, from the same roll.
  */
 @Composable
 fun EndOfFeed(
@@ -136,6 +150,8 @@ fun EndOfFeed(
     modifier: Modifier = Modifier,
     /** The list's side padding, which the scene reaches across so the branch comes in from the screen's edge. */
     bleed: Dp = 16.dp,
+    /** The owl's day, if not the one [now] falls on: the screenshot tests pin it. */
+    owlDay: OwlDay? = null,
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -145,6 +161,11 @@ fun EndOfFeed(
     val motion = rememberOwlMotion(reduced)
     val night = isNight(now.toInstant())
     val phase = remember(now.toLocalDate()) { moonPhase(now.toInstant()) }
+    val day = owlDay ?: remember(now.toLocalDate(), now.hour) { owlDayAt(now.toInstant()) }
+    val hour = now.hour
+    // Rain, snow and fog hide the shooting stars; the Perseids send one every few seconds.
+    val starry = day.weather !in setOf(Weather.Rain, Weather.Storm, Weather.Snow, Weather.Fog)
+    val perseids = day.marked == Marked.Perseids
     val colors = skyColors()
 
     var shooting by remember { mutableStateOf<ShootingStar?>(null) }
@@ -174,7 +195,11 @@ fun EndOfFeed(
                 nextBlink = t + 2.6f + Random.nextFloat() * 3.8f
             }
             if (t > nextDrift) {
-                if (!motion.busy && pull.distance == 0f) motion.drift()
+                // A visitor holds its eye more often than not.
+                val watch = watchPoint(day, night, hour, motion.skyLift)
+                if (!motion.busy && pull.distance == 0f) {
+                    if (watch != null && Random.nextFloat() < 0.7f && !motion.sleeping) motion.lookAt(watch.x, watch.y) else motion.drift()
+                }
                 nextDrift = t + 2.5f + Random.nextFloat() * 3.5f
             }
             // Left alone for twenty seconds, the owl turns its head right round;
@@ -183,11 +208,11 @@ fun EndOfFeed(
                 lastTouch = t + 40f
                 motion.turnAround()
             }
-            if (night && t > nextShoot) {
+            if (night && starry && t > nextShoot) {
                 val star = ShootingStar(150f + Random.nextFloat() * 180f, 20f + Random.nextFloat() * 70f, t)
                 shooting = star
                 if (!motion.busy && !motion.sleeping) motion.lookAt(star.x - 60f, star.y + 30f - motion.skyLift)
-                nextShoot = t + 18f + Random.nextFloat() * 20f
+                nextShoot = t + if (perseids) 2.5f + Random.nextFloat() * 3f else 18f + Random.nextFloat() * 20f
             }
             shooting?.let { if (it.headAt(t) == null) shooting = null }
         }
@@ -238,14 +263,23 @@ fun EndOfFeed(
         ) {
             OwlScene(
                 motion = motion,
-                sky = SkyContent(night, phase, shooting, colors),
+                sky = SkyContent(night, phase, shooting, colors, day, hour),
                 pull = { pull.stretch },
                 modifier = Modifier
                     .fillMaxSize()
                     .semantics {
-                        contentDescription = if (night) "An owl on a branch under the moon and stars" else "An owl asleep on a branch in the sun"
+                        contentDescription = (if (night) "An owl on a branch under the moon and stars" else "An owl asleep on a branch in the sun") +
+                            when (day.weather) {
+                                Weather.Clear -> ""
+                                Weather.Cloudy -> ", under clouds"
+                                Weather.Rain -> ", in the rain"
+                                Weather.Snow -> ", in falling snow"
+                                Weather.Fog -> ", in fog"
+                                Weather.Wind -> ", in the wind"
+                                Weather.Storm -> ", in a thunderstorm"
+                            }
                     }
-                    .pointerInput(motion, night) {
+                    .pointerInput(motion, night, day) {
                         detectTapGestures(
                             onTap = { at ->
                                 lastTouch = motion.time
@@ -253,7 +287,18 @@ fun EndOfFeed(
                                 val u = frame.toUnits(at)
                                 val sky = frame.toSky(at)
                                 val caught = shooting?.headAt(motion.time)
+                                // A visitor or a marked day's thing: it answers in its own way.
+                                val skyPoint = Offset(sky.x, sky.y)
+                                val unitPoint = Offset(u.x, u.y)
+                                val tapped = flyingVisitorAt(day, night, motion.time).firstOrNull { (it.second - skyPoint).getDistance() < 22f }?.first
+                                    ?: perchedAt(day, night, hour).firstOrNull { (it.second - unitPoint).getDistance() < 22f }?.first
+                                    ?: when {
+                                        !night && day.dayVisitor == Visitor.Butterfly && (butterflyAt(motion.time) - unitPoint).getDistance() < 22f -> "butterfly"
+                                        night && day.nightVisitor == Visitor.Fireflies && (FirefliesCentre - unitPoint).getDistance() < 90f -> "fireflies"
+                                        else -> null
+                                    }
                                 when {
+                                    tapped != null && !motion.reduced -> motion.react(tapped)
                                     caught != null && hypot(caught.x - sky.x, caught.y - sky.y) < 40f -> {
                                         shooting = null
                                         motion.surprised()

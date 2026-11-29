@@ -32,6 +32,7 @@ mean something narrower than they look.
 | `noctua_recommendations` | Recommend / Recommended by … | one reader marking an article for **everyone** — the one deliberately shared thing in Noctua. Pinned above the days ("Recommended") for the others, once per device, then just highlighted. The request called it "notify"; there is no push notification (`decisions/2026-10-31-noctua-recommendations.md`) |
 | — | Library | Android only: the starred and read lists as one tab with two shelves; the web keeps `/starred` and `/read` |
 | end of the feed (`EndOfFeed`, the end panel) | Nothing new / That's everything | the panel after the last article, where pulling up refreshes. "Nothing new" when no article is left to show, "That's everything" below a list. The owl lives here (`decisions/2026-10-27-the-owl-at-the-end-of-the-feed.md`) |
+| the owl's year (`owlDay`, `OwlDay`) | (none) | what the owl's scene shows besides the owl and the sky, from the date alone and the same on both clients: the **season** on the branch, the day's **weather** (rolled, weighted by month), a **visitor** by day or by night (squirrel, robin, snail, bat…) and a **marked day** (Christmas, Nikolaus, New Year's Eve, Easter, Perseids, Halloween). Never stored (`decisions/2026-11-29-the-owls-year.md`) |
 
 "Read" and "seen" are two different things tracked in two different places.
 Clearing seen history does not touch statistics. On Android "seen" lives in
