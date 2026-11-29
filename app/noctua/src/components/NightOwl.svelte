@@ -14,6 +14,10 @@
   (lib/nightSky.ts). Positions and motion are eased towards targets each
   frame, so a new target taken mid-way never jerks. Colours mix with the
   theme's own, so the scene works in light and dark themes alike.
+
+  Through the year the branch greens, turns and goes bare, the day brings
+  its weather, some days a visitor and a few marked days something more
+  (lib/owlYear.ts says what, lib/owlArt.ts what it looks like; owl/ draws it).
 -->
 <script lang="ts">
   import { onMount } from "svelte";
@@ -21,7 +25,6 @@
     BRANCH_TIP_X,
     branchHighlight,
     branchPath,
-    branchWidth,
     branchY,
     isNight,
     MOON,
@@ -31,6 +34,11 @@
     moonPhaseName,
     SKY_STARS,
   } from "../lib/nightSky";
+  import { frostPath, slotAt, SNOW_CAP, snailX, snowPath, TWIG_X } from "../lib/owlArt";
+  import { hex, LEAF_SLOTS, leafColor, leafGrowth, owlDayAt } from "../lib/owlYear";
+  import OwlBranchLife from "./owl/OwlBranchLife.svelte";
+  import OwlFront from "./owl/OwlFront.svelte";
+  import OwlSky from "./owl/OwlSky.svelte";
 
   interface Props {
     /** How far the end is pulled: 1 at the refresh threshold, up to 1.5. */
@@ -48,6 +56,48 @@
   const uid = $props.id();
   const night = $derived(isNight(now));
   const phase = $derived(moonPhase(now));
+  const day = $derived(owlDayAt(now));
+  const visitor = $derived(night ? day.nightVisitor : day.dayVisitor);
+  const wet = $derived(["rain", "snow", "storm"].includes(day.weather));
+  /** In deep winter, or snow, the owl fluffs itself up. */
+  const fluffed = $derived(day.dayOfYear < 60 || day.dayOfYear >= 335 || day.weather === "snow");
+  /** It squints into the rain. */
+  const squint = $derived(day.weather === "rain" || day.weather === "storm");
+  const windy = $derived(day.weather === "wind" || day.weather === "storm");
+  const perseids = $derived(day.marked === "perseids");
+  /** The leaves on the branch today, and how they look. */
+  const leaves = $derived(
+    LEAF_SLOTS.map((slot) => ({
+      shown: day.leaves > slot.order,
+      size: slot.size * leafGrowth(slot, day.dayOfYear),
+      colour: hex(leafColor(day.dayOfYear + slot.jitter * 10, slot.dark)),
+    })),
+  );
+  /** Where the owl's eyes go, at night, when something visits. */
+  const watch = $derived.by((): { x: number; y: number } | null => {
+    if (!night) return null;
+    if (day.marked === "newyear") return { x: 130, y: 40 };
+    if (day.marked === "halloween") return { x: 250, y: 40 };
+    switch (visitor) {
+      case "bat":
+        return { x: 250, y: 40 };
+      case "moth":
+        return { x: MOON.x, y: MOON.y };
+      case "fireflies":
+        return { x: 90, y: 340 };
+      case "snail":
+        return { x: snailX(now.getHours()), y: 395 };
+      case "web":
+        return { x: 270, y: 446 };
+      default:
+        return null;
+    }
+  });
+
+  // ── What a tap on a visitor or a marked day's thing set off ──────────────
+  let reaction = $state<{ kind: string; key: number } | null>(null);
+  /** The part of the scene the panel shows, in scene units: the weather fades out at its edges. */
+  let view = $state({ x: 0, y: 0, width: 360, height: 470 });
 
   const reducedQuery =
     typeof window !== "undefined"
@@ -55,31 +105,7 @@
       : null;
   const reduced = reducedQuery?.matches ?? false;
 
-  // ── The branch's leaves ──────────────────────────────────────────────────
-  /** At `x` along the branch, on its lower side or not, pointing at `angle` degrees (0 right, 90 down). */
-  interface Leaf {
-    x: number;
-    below: boolean;
-    angle: number;
-    size: number;
-    dark: boolean;
-  }
-  const LEAVES: Leaf[] = [
-    { x: 92, below: false, angle: -118, size: 0.9, dark: false },
-    { x: 100, below: false, angle: -72, size: 0.8, dark: true },
-    { x: 262, below: true, angle: 112, size: 0.8, dark: true },
-    { x: 292, below: false, angle: -58, size: 0.9, dark: false },
-    { x: 312, below: true, angle: 64, size: 0.85, dark: true },
-    { x: BRANCH_TIP_X - 2, below: false, angle: -22, size: 0.9, dark: false },
-  ];
-  /** The twig hanging off to the left of the owl, and its three leaves. */
-  const TWIG_X = 58;
-  const TWIG_LEAVES = [
-    { dx: -32, dy: 22, angle: 150, size: 1, dark: false },
-    { dx: -32, dy: 22, angle: 196, size: 0.85, dark: true },
-    { dx: -11, dy: 12.5, angle: 58, size: 0.75, dark: false },
-  ];
-
+  // ── The branch's leaves (lib/owlYear.ts's LEAF_SLOTS, out as the season has them) ──
   function leafAt(x: number, y: number, angle: number, size: number): string {
     return `translate(${x} ${y}) rotate(${angle}) scale(${size * 1.35})`;
   }
@@ -163,13 +189,15 @@
   let highlightEl: SVGPathElement | undefined = $state();
   let twigEl: SVGPathElement | undefined = $state();
   let leafEls: SVGGElement[] = $state([]);
-  let twigLeafEls: SVGGElement[] = $state([]);
+  let snowEl: SVGPathElement | undefined = $state();
+  let frostEl: SVGPathElement | undefined = $state();
   let miniEl: SVGGElement | undefined = $state();
   let miniWingEl: SVGPathElement | undefined = $state();
   let bubbleEl: SVGGElement | undefined = $state();
   let zzEl: SVGGElement | undefined = $state();
   let glowEl: SVGCircleElement | undefined = $state();
 
+  let lastBend = Number.NaN;
   function render(now: number) {
     if (!owlEl) return;
     const p = Math.min(pull, 1.5);
@@ -186,19 +214,22 @@
       "d",
       `M ${TWIG_X + 4} ${joinY} Q ${TWIG_X - 8} ${joinY + 14} ${TWIG_X - 32} ${joinY + 22}`,
     );
-    twigLeafEls.forEach((el, i) => {
-      const l = TWIG_LEAVES[i];
-      el?.setAttribute("transform", leafAt(TWIG_X + l.dx, joinY + l.dy, l.angle, l.size));
-    });
     leafEls.forEach((el, i) => {
-      const l = LEAVES[i];
-      const half = branchWidth(l.x) / 2 - 1.5;
-      const y = branchY(l.x, bend) + (l.below ? half : -half);
-      el?.setAttribute("transform", leafAt(l.x, y, l.angle, l.size));
+      if (!el) return;
+      const slot = LEAF_SLOTS[i];
+      const at = slotAt(slot, bend);
+      el.setAttribute("transform", leafAt(at.x, at.y, slot.angle, leaves[i].size));
     });
+    if (bend !== lastBend) {
+      lastBend = bend;
+      // Whatever sits on the branch rides it (owl/OwlBranchLife.svelte).
+      svg?.style.setProperty("--bend", bend.toFixed(2));
+      snowEl?.setAttribute("d", snowPath(bend));
+      frostEl?.setAttribute("d", frostPath(bend));
+    }
 
     const feetY = 413.5 + bend;
-    const sx = A.sx.v * (1 + 0.035 * g) * (1 + br * 0.4);
+    const sx = A.sx.v * (1 + 0.035 * g) * (1 + br * 0.4) * (fluffed ? 1.05 : 1);
     const sy = A.sy.v * (1 - 0.07 * g) * (1 + br);
     owlEl.setAttribute(
       "transform",
@@ -229,8 +260,10 @@
     pupREl?.setAttribute("transform", look);
     // A sleeping owl wakes as it is pulled: one eye, then the other.
     const clamp = (v: number) => Math.max(0, Math.min(1, v));
-    const lL = clamp(Math.min(A.lidL.v, 1 - clamp((p - 0.45) / 0.45)));
-    const lR = clamp(Math.min(A.lidR.v, 1 - clamp((p - 0.15) / 0.45)));
+    // Awake in the rain, it keeps its eyes half shut against it.
+    const narrow = squint && !sleeping && !away && p === 0 ? 0.38 : 0;
+    const lL = Math.max(narrow, clamp(Math.min(A.lidL.v, 1 - clamp((p - 0.45) / 0.45))));
+    const lR = Math.max(narrow, clamp(Math.min(A.lidR.v, 1 - clamp((p - 0.15) / 0.45))));
     lidLEl?.setAttribute("height", (34 * lL).toFixed(2));
     lidREl?.setAttribute("height", (34 * lR).toFixed(2));
     closedLEl?.setAttribute("opacity", lL > 0.88 ? "1" : "0");
@@ -276,15 +309,21 @@
     }
     if (!pointer && now > nextDrift) {
       nextDrift = now + 2500 + Math.random() * 3500;
-      set("px", (Math.random() - 0.5) * 6, 4);
-      set("py", (Math.random() - 0.5) * 3, 4);
+      // A visitor holds its eye more often than not.
+      if (watch && Math.random() < 0.7) {
+        lookAt(watch.x, watch.y);
+      } else {
+        set("px", (Math.random() - 0.5) * 6, 4);
+        set("py", (Math.random() - 0.5) * 3, 4);
+      }
     }
     if (!sleeping && !reduced && now - lastTouch > 20000) {
       lastTouch = now;
       void play(turnAround);
     }
-    if (night && !reduced && now > nextShoot) {
-      nextShoot = now + 18000 + Math.random() * 20000;
+    if (night && !reduced && !wet && day.weather !== "fog" && now > nextShoot) {
+      // The Perseids: one every few seconds instead of every half minute.
+      nextShoot = now + (perseids ? 2500 + Math.random() * 3000 : 18000 + Math.random() * 20000);
       const x = 150 + Math.random() * 180;
       const y = 20 + Math.random() * 70;
       shoot = { x, y, key: now };
@@ -528,6 +567,13 @@
       return;
     }
     lastTouch = performance.now();
+    // A visitor or a marked day's thing: it answers in its own way (owl/).
+    const tapped = (event.target as Element | null)?.closest?.("[data-tap]");
+    const kind = tapped?.getAttribute("data-tap");
+    if (kind && !reduced) {
+      reaction = { kind, key: performance.now() };
+      return;
+    }
     const p = toScene(event as PointerEvent);
     if (!p) return;
     if (shoot) {
@@ -622,21 +668,43 @@
       idle(now);
       frame = requestAnimationFrame(tick);
     };
+    // Which part of the scene the panel shows, for the weather to fade out at its edges.
+    const measure = () => {
+      const matrix = svg?.getScreenCTM();
+      const box = svg?.getBoundingClientRect();
+      if (!matrix || !box || !box.width) return;
+      const x = (box.left - matrix.e) / matrix.a;
+      const y = (box.top - matrix.f) / matrix.d;
+      view = { x, y, width: box.width / matrix.a, height: box.height / matrix.d };
+    };
+    const observer = new ResizeObserver(measure);
+    if (svg) observer.observe(svg);
+    measure();
     const start = performance.now();
     nextBlink = start + 2500;
     nextShoot = start + 9000;
     void enter();
     frame = requestAnimationFrame(tick);
     return () => {
+      observer.disconnect();
       cancelAnimationFrame(frame);
       clearTimeout(noteTimer);
     };
   });
 
+  const WEATHER_WORDS: Record<string, string> = {
+    clear: "",
+    cloudy: ", under clouds",
+    rain: ", in the rain",
+    snow: ", in falling snow",
+    fog: ", in fog",
+    wind: ", in the wind",
+    storm: ", in a thunderstorm",
+  };
   const description = $derived(
-    night
+    (night
       ? "An owl on a branch under the moon and stars"
-      : "An owl asleep on a branch in the sun",
+      : "An owl asleep on a branch in the sun") + WEATHER_WORDS[day.weather],
   );
 </script>
 
@@ -673,10 +741,11 @@
       <clipPath id="{uid}-eyeL"><circle cx="-19" cy="-138" r="16" /></clipPath>
       <clipPath id="{uid}-eyeR"><circle cx="19" cy="-138" r="16" /></clipPath>
       <path id="{uid}-leaf" d="M 0 0 C 4 -6 12 -7 18 0 C 12 7 4 6 0 0 Z" />
+      <filter id="{uid}-haze" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.4" /></filter>
     </defs>
 
-    {#if night}
-      <g class="sky-in">
+    {#if night && !wet}
+      <g class="sky-in" opacity={day.weather === "fog" ? 0.3 : day.weather === "cloudy" ? 0.7 : 1}>
         {#each SKY_STARS as star, i (i)}
           <circle
             class="twinkle"
@@ -690,7 +759,11 @@
       </g>
     {/if}
 
-    <g class="sky-in cursor-pointer">
+    <g
+      class="sky-in cursor-pointer"
+      opacity={wet ? 0.4 : day.weather === "fog" ? 0.55 : 1}
+      filter={day.weather === "fog" ? `url(#${uid}-haze)` : undefined}
+    >
       {#if night}
         <circle bind:this={glowEl} cx={MOON.x} cy={MOON.y} r="64" fill="url(#{uid}-moonglow)" />
         <circle cx={MOON.x} cy={MOON.y} r={MOON.r} fill="var(--owl-moon-shadow)" />
@@ -714,6 +787,8 @@
         <circle cx={MOON.x} cy={MOON.y} r="21" fill="#f6c343" />
       {/if}
     </g>
+
+    <OwlSky {day} {night} {reduced} {view} {reaction} />
 
     <g bind:this={miniEl} opacity="0">
       <ellipse rx="6.5" ry="5.5" fill="var(--owl-mini)" />
@@ -745,12 +820,21 @@
     <path bind:this={twigEl} fill="none" stroke="#6b4a2f" stroke-width="4.5" stroke-linecap="round" />
     <path bind:this={branchEl} fill="#6b4a2f" />
     <path bind:this={highlightEl} fill="none" stroke="#8a6446" stroke-opacity=".7" stroke-width="1.4" stroke-linecap="round" />
-    {#each TWIG_LEAVES as leaf, i (i)}
-      <g bind:this={twigLeafEls[i]}>{@render leafShape(leaf.dark)}</g>
+    {#each LEAF_SLOTS as slot, i (i)}
+      {#if leaves[i].shown}
+        <g bind:this={leafEls[i]}>
+          <g class:leaf-sway={windy && !reduced} style="animation-delay:-{((Math.abs(slot.angle) % 7) / 5).toFixed(2)}s">
+            {@render leafShape(leaves[i].colour)}
+          </g>
+        </g>
+      {/if}
     {/each}
-    {#each LEAVES as leaf, i (i)}
-      <g bind:this={leafEls[i]}>{@render leafShape(leaf.dark)}</g>
-    {/each}
+    {#if day.snowLies}
+      <path bind:this={snowEl} d={snowPath(0)} fill="var(--owl-snow)" stroke="var(--owl-snow-edge)" stroke-width=".8" stroke-linejoin="round" />
+    {:else if day.frost}
+      <path bind:this={frostEl} d={frostPath(0)} fill="none" stroke="var(--owl-snow)" stroke-opacity=".7" stroke-width="1.6" stroke-linecap="round" />
+    {/if}
+    <OwlBranchLife {day} {night} {reduced} hour={now.getHours()} {reaction} />
 
     <g bind:this={owlEl} class="cursor-pointer">
       <g bind:this={wingLEl}>
@@ -785,6 +869,9 @@
           <path bind:this={tuftREl} d="M 46 -156 L 38 -190 L 22 -168 Z" fill="#2f3389" />
         </g>
         <ellipse class="rim" cx="0" cy="-138" rx="50" ry="40" fill="#2f3389" />
+        {#if day.snowLies}
+          <path d={SNOW_CAP} fill="var(--owl-snow)" stroke="var(--owl-snow-edge)" stroke-width=".8" />
+        {/if}
         <g opacity={showBack ? 0 : 1}>
           <circle cx="-19" cy="-138" r="15.5" fill="#fff" />
           <circle cx="19" cy="-138" r="15.5" fill="#fff" />
@@ -841,6 +928,8 @@
         <text x="56" y="-192" font-size="18">z</text>
       </g>
     </g>
+
+    <OwlFront {day} {night} {reduced} {view} {reaction} />
   </svg>
 
   {#if note}
@@ -853,10 +942,10 @@
 </div>
 
 <!-- A leaf on a short stalk that starts inside the bark, pointing along +x. -->
-{#snippet leafShape(dark: boolean)}
+{#snippet leafShape(colour: string)}
   <line x1="-3" y1="0" x2="2.5" y2="0" stroke="#5e7a3a" stroke-width="1.6" stroke-linecap="round" />
   <g transform="translate(2 0)">
-    <use href="#{uid}-leaf" fill={dark ? "#557f3b" : "#6f9c4e"} />
+    <use href="#{uid}-leaf" fill={colour} />
     <path d="M 2 0 L 14 0" stroke="#e6f2d8" stroke-opacity=".4" stroke-width=".9" stroke-linecap="round" />
   </g>
 {/snippet}
@@ -874,6 +963,22 @@
     --owl-rim: color-mix(in oklab, var(--color-base-content) 16%, transparent);
     --owl-text: color-mix(in oklab, var(--color-base-content) 55%, transparent);
     --owl-mini: #1a1c45;
+    /* The owl's year (owl/): weather and visitors, mixed with the theme the same way. */
+    --owl-cloud: color-mix(in oklab, var(--color-base-content) 13%, var(--color-base-100));
+    --owl-cloud-rain: color-mix(in oklab, #8fa3c8 14%, color-mix(in oklab, var(--color-base-content) 16%, var(--color-base-100)));
+    --owl-rain: color-mix(in oklab, #8fb8e8 55%, var(--color-base-content));
+    --owl-fog: color-mix(in oklab, var(--color-base-content) 12%, transparent);
+    --owl-snow: color-mix(in oklab, #ffffff 90%, var(--color-base-content));
+    --owl-snow-edge: color-mix(in oklab, #7f97b8 65%, transparent);
+    --owl-flake: color-mix(in oklab, #c9d6e8 50%, var(--color-base-content));
+    --owl-wind: color-mix(in oklab, var(--color-base-content) 24%, transparent);
+    --owl-bolt: color-mix(in oklab, #ffe680 75%, var(--color-base-content));
+    --owl-firefly: color-mix(in oklab, #d8f060 70%, var(--color-base-content));
+    --owl-bat: color-mix(in oklab, #2b2740 85%, var(--color-base-content));
+    --owl-web: color-mix(in oklab, var(--color-base-content) 40%, transparent);
+    --owl-trail: color-mix(in oklab, var(--color-base-content) 22%, transparent);
+    --owl-petal: #fdf0f4;
+    --owl-petal-edge: color-mix(in oklab, #e2b9c6 60%, transparent);
     touch-action: pan-y;
   }
   .rim {
@@ -899,6 +1004,15 @@
   }
   .rays {
     animation: turn 52s linear infinite;
+  }
+  .leaf-sway {
+    transform-box: fill-box;
+    transform-origin: 0% 50%;
+    animation: leaf-sway 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes leaf-sway {
+    from { transform: rotate(-9deg); }
+    to { transform: rotate(11deg); }
   }
   @keyframes turn {
     to {
