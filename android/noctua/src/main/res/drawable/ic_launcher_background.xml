@@ -1,20 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The night sky and the full moon behind the owl (ic_launcher_foreground). Source: app/noctua/public/favicon.svg's drawing. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
-            <gradient
-                android:endX="108"
-                android:endY="108"
-                android:startX="0"
-                android:startY="0"
-                android:type="linear">
-                <item android:color="#FF3B44A6" android:offset="0" />
-                <item android:color="#FF1A1F5C" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    <group
+        android:scaleX="0.36"
+        android:scaleY="0.36"
+        android:translateX="54"
+        android:translateY="90">
+        <path android:pathData="M -150 -250 H 150 V 50 H -150 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="-150" android:startY="-250" android:endX="150" android:endY="50">
+                    <item android:color="#FF3B44A6" android:offset="0" />
+                    <item android:color="#FF151A50" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M -86 -112 A 86 86 0 1 0 86 -112 A 86 86 0 1 0 -86 -112 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="radial" android:centerX="0" android:centerY="-112" android:gradientRadius="86">
+                    <item android:color="#59FFF3C4" android:offset="0" />
+                    <item android:color="#59FFF3C4" android:offset="0.6" />
+                    <item android:color="#00FFF3C4" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:fillColor="#FFF6ECC9"
+            android:pathData="M -72 -112 A 72 72 0 1 0 72 -112 A 72 72 0 1 0 -72 -112 Z" />
+        <path
+            android:fillColor="#FFEBDFB6"
+            android:pathData="M 42 -150 A 6 6 0 1 0 54 -150 A 6 6 0 1 0 42 -150 Z M -60 -82 A 8 8 0 1 0 -44 -82 A 8 8 0 1 0 -60 -82 Z" />
+        <path
+            android:fillColor="#FFFFE7A6"
+            android:pathData="M -76.4 -170 A 2.4 2.4 0 1 0 -71.6 -170 A 2.4 2.4 0 1 0 -76.4 -170 Z M 76.2 -58 A 1.8 1.8 0 1 0 79.8 -58 A 1.8 1.8 0 1 0 76.2 -58 Z M -85.6 -40 A 1.6 1.6 0 1 0 -82.4 -40 A 1.6 1.6 0 1 0 -85.6 -40 Z" />
+    </group>
 </vector>
