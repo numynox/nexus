@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -200 200 200">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b44a6"/><stop offset="1" stop-color="#151a50"/></linearGradient>
+<radialGradient id="glow"><stop offset=".6" stop-color="#fff3c4" stop-opacity=".35"/><stop offset="1" stop-color="#fff3c4" stop-opacity="0"/></radialGradient>
+<clipPath id="round"><circle cx="0" cy="-100" r="100"/></clipPath>
+</defs>
+<g clip-path="url(#round)">
+<rect x="-150" y="-250" width="300" height="300" fill="url(#sky)"/>
+<circle cx="0" cy="-112" r="86" fill="url(#glow)"/>
+<circle cx="0" cy="-112" r="72" fill="#f6ecc9"/>
+
+
+<g transform="translate(0 -12.96) scale(0.88)"><path d="M -40 -98 C -66 -84 -72 -40 -60 0 L -64 90 L 64 90 L 60 0 C 72 -40 66 -84 40 -98 Z" fill="#262a74"/><path d="M -50 90 L -50 0 C -56 -70 -38 -118 0 -118 C 38 -118 56 -70 50 0 L 50 90 Z" fill="#2f3389"/><path d="M -34 90 L -32 0 C -34 -40 -22 -88 0 -90 C 22 -88 34 -40 32 0 L 34 90 Z" fill="#f3e7cd"/><path d="M -17 -74 q 5 5 10 0 M 7 -74 q 5 5 10 0 M -5 -62 q 5 5 10 0 M -21 -50 q 5 5 10 0 M 11 -50 q 5 5 10 0 M -5 -38 q 5 5 10 0 M -21 -26 q 5 5 10 0 M 11 -26 q 5 5 10 0 M -5 -14 q 5 5 10 0" fill="none" stroke="#d6c29a" stroke-width="2.4" stroke-linecap="round"/><path d="M -46 -156 L -38 -190 L -22 -168 Z M 46 -156 L 38 -190 L 22 -168 Z" fill="#2f3389"/><path d="M -50 -138 A 50 40 0 1 0 50 -138 A 50 40 0 1 0 -50 -138 Z" fill="#2f3389"/><path d="M -34.5 -138 A 15.5 15.5 0 1 0 -3.5 -138 A 15.5 15.5 0 1 0 -34.5 -138 Z M 3.5 -138 A 15.5 15.5 0 1 0 34.5 -138 A 15.5 15.5 0 1 0 3.5 -138 Z" fill="#ffffff"/><path d="M -30 -138 A 11 11 0 1 0 -8 -138 A 11 11 0 1 0 -30 -138 Z M 8 -138 A 11 11 0 1 0 30 -138 A 11 11 0 1 0 8 -138 Z" fill="#f4bd2a"/><path d="M -25.5 -138 A 6.5 6.5 0 1 0 -12.5 -138 A 6.5 6.5 0 1 0 -25.5 -138 Z M 12.5 -138 A 6.5 6.5 0 1 0 25.5 -138 A 6.5 6.5 0 1 0 12.5 -138 Z" fill="#1a1c45"/><path d="M -23.2 -140.5 A 2.2 2.2 0 1 0 -18.8 -140.5 A 2.2 2.2 0 1 0 -23.2 -140.5 Z M 14.8 -140.5 A 2.2 2.2 0 1 0 19.2 -140.5 A 2.2 2.2 0 1 0 14.8 -140.5 Z" fill="#ffffff"/><path d="M -6 -125 L 6 -125 L 0 -112 Z" fill="#e59c34"/></g>
+</g>
+</svg>
