@@ -67,6 +67,15 @@ class OwlMotion internal constructor(private val scope: CoroutineScope, val redu
     /** When the small owl set off across the moon, in [time]. */
     var searchStart by mutableFloatStateOf(0f)
         private set
+    /** The last tap on a visitor or a marked day's thing, which answers in its own way (OwlYearScene.kt). */
+    var reaction by mutableStateOf<Reaction?>(null)
+        private set
+
+    /** Tapped [kind]: it plays its little scene, by the owl's clock — which stands still with animations off. */
+    fun react(kind: String) {
+        if (!reduced) reaction = Reaction(kind, time)
+    }
+
     /** Scene units of sky above the scene's top edge, set by the drawing. */
     var skyAbove = 0f
     /** How far the moon and stars are lifted into it ([SceneFrame.skyLift]), set by the drawing. */

@@ -14,6 +14,10 @@ import io.github.numynox.nexus.core.ui.theme.ThemeMode
 import io.github.numynox.nexus.noctua.ui.NoctuaPalette
 import io.github.numynox.nexus.noctua.ui.feed.EndOfFeed
 import io.github.numynox.nexus.noctua.ui.feed.EndPull
+import io.github.numynox.nexus.noctua.ui.feed.owl.OwlDay
+import io.github.numynox.nexus.noctua.ui.feed.owl.Visitor
+import io.github.numynox.nexus.noctua.ui.feed.owl.Weather
+import io.github.numynox.nexus.noctua.ui.feed.owl.owlDay
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -29,6 +33,11 @@ import org.robolectric.annotation.GraphicsMode
  * both themes: it is drawn on the app's own background, so each of the four
  * has to work. The app's own run only ever sees the evening
  * (ScreenshotApplication's clock).
+ *
+ * Then the owl's year (owl/OwlYear.kt), each with its day pinned to show one
+ * thing: the seasons, the weather, the visitors, the marked days. The dark
+ * theme gets most of them, as it matters most; it is the harder case too,
+ * with everything drawn on a dark background.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -40,7 +49,7 @@ class OwlScreenshot {
     private val zone = ZoneId.of("Europe/Berlin")
     private val day = LocalDate.of(2026, 10, 27)
 
-    private fun shot(now: ZonedDateTime, mode: ThemeMode, name: String) {
+    private fun shot(now: ZonedDateTime, mode: ThemeMode, name: String, owlDay: OwlDay? = null) {
         compose.setContent {
             NexusTheme(NoctuaPalette, themeMode = mode) {
                 Surface {
@@ -52,6 +61,8 @@ class OwlScreenshot {
                         now = now,
                         onRefresh = {},
                         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        // The 27 October's own roll unless pinned, so the first four stay as they were.
+                        owlDay = owlDay ?: owlDay(day).copy(weather = Weather.Clear, dayVisitor = null, nightVisitor = null),
                     )
                 }
             }
@@ -73,4 +84,95 @@ class OwlScreenshot {
 
     @Test
     fun dayDark() = shot(day.atTime(13, 5).atZone(zone), ThemeMode.Dark, "44-owl-day-dark")
+
+    // ── The owl's year ──────────────────────────────────────────────────────
+
+    private fun night(date: LocalDate) = date.atTime(21, 40).atZone(zone)
+    private fun noon(date: LocalDate) = date.atTime(13, 5).atZone(zone)
+    private fun on(y: Int, m: Int, d: Int) = LocalDate.of(y, m, d)
+
+    @Test
+    fun snowNightDark() = on(2027, 1, 14).let {
+        shot(night(it), ThemeMode.Dark, "45-owl-snow-night-dark", owlDay(it).copy(weather = Weather.Snow, snowLies = true, nightVisitor = null))
+    }
+
+    @Test
+    fun snowNightLight() = on(2027, 1, 14).let {
+        shot(night(it), ThemeMode.Light, "46-owl-snow-night-light", owlDay(it).copy(weather = Weather.Snow, snowLies = true, nightVisitor = null))
+    }
+
+    @Test
+    fun frostRobinDayDark() = on(2027, 2, 3).let {
+        shot(noon(it), ThemeMode.Dark, "47-owl-frost-robin-day-dark", owlDay(it).copy(weather = Weather.Clear, snowLies = false, frost = true, dayVisitor = Visitor.Robin))
+    }
+
+    @Test
+    fun blossomBlueTitDayDark() = on(2027, 4, 2).let {
+        shot(noon(it), ThemeMode.Dark, "48-owl-blossom-bluetit-day-dark", owlDay(it).copy(weather = Weather.Clear, dayVisitor = Visitor.BlueTit))
+    }
+
+    @Test
+    fun rainSnailNightDark() = on(2027, 4, 26).let {
+        shot(night(it), ThemeMode.Dark, "49-owl-rain-snail-night-dark", owlDay(it).copy(weather = Weather.Rain, nightVisitor = Visitor.Snail))
+    }
+
+    @Test
+    fun firefliesNightDark() = on(2027, 6, 24).let {
+        shot(night(it), ThemeMode.Dark, "50-owl-fireflies-night-dark", owlDay(it).copy(weather = Weather.Clear, nightVisitor = Visitor.Fireflies))
+    }
+
+    @Test
+    fun stormNightDark() = on(2027, 7, 19).let {
+        shot(night(it), ThemeMode.Dark, "51-owl-storm-night-dark", owlDay(it).copy(weather = Weather.Storm, nightVisitor = null))
+    }
+
+    @Test
+    fun butterflyDayLight() = on(2027, 7, 3).let {
+        shot(noon(it), ThemeMode.Light, "52-owl-butterfly-day-light", owlDay(it).copy(weather = Weather.Clear, dayVisitor = Visitor.Butterfly))
+    }
+
+    @Test
+    fun fogWebNightDark() = on(2027, 9, 21).let {
+        shot(night(it), ThemeMode.Dark, "53-owl-fog-web-night-dark", owlDay(it).copy(weather = Weather.Fog, nightVisitor = Visitor.Web))
+    }
+
+    @Test
+    fun windSquirrelDayDark() = on(2027, 10, 14).let {
+        shot(noon(it), ThemeMode.Dark, "54-owl-wind-squirrel-day-dark", owlDay(it).copy(weather = Weather.Wind, dayVisitor = Visitor.Squirrel))
+    }
+
+    @Test
+    fun batNightDark() = on(2027, 10, 2).let {
+        shot(night(it), ThemeMode.Dark, "55-owl-bat-night-dark", owlDay(it).copy(weather = Weather.Clear, nightVisitor = Visitor.Bat))
+    }
+
+    @Test
+    fun halloweenNightDark() = on(2027, 10, 31).let {
+        shot(night(it), ThemeMode.Dark, "56-owl-halloween-night-dark", owlDay(it).copy(weather = Weather.Clear))
+    }
+
+    @Test
+    fun nikolausDayDark() = on(2026, 12, 6).let {
+        shot(noon(it), ThemeMode.Dark, "57-owl-nikolaus-day-dark", owlDay(it).copy(weather = Weather.Cloudy, snowLies = false, frost = false))
+    }
+
+    @Test
+    fun christmasNightDark() = on(2026, 12, 24).let {
+        shot(night(it), ThemeMode.Dark, "58-owl-christmas-night-dark", owlDay(it).copy(weather = Weather.Snow, snowLies = true, frost = false))
+    }
+
+    @Test
+    fun christmasNightLight() = on(2026, 12, 24).let {
+        shot(night(it), ThemeMode.Light, "59-owl-christmas-night-light", owlDay(it).copy(weather = Weather.Snow, snowLies = true, frost = false))
+    }
+
+    @Test
+    fun newYearNightDark() = on(2026, 12, 31).let {
+        shot(night(it), ThemeMode.Dark, "60-owl-new-year-night-dark", owlDay(it).copy(weather = Weather.Clear))
+    }
+
+    @Test
+    fun easterDayDark() = on(2027, 3, 28).let {
+        shot(noon(it), ThemeMode.Dark, "61-owl-easter-day-dark", owlDay(it).copy(weather = Weather.Clear))
+    }
 }

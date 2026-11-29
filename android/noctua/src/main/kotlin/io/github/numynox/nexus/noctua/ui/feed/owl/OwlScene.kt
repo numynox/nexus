@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.TextMeasurer
@@ -59,6 +60,10 @@ class SkyContent(
     val moonPhase: Double,
     val shootingStar: ShootingStar?,
     val colors: SkyColors,
+    /** The owl's day: the season, the weather, a visitor, a marked day (OwlYear.kt). */
+    val day: OwlDay,
+    /** The hour of the day, for how far the snail has come. */
+    val hour: Int,
 )
 
 /** A shooting star crossing from ([x], [y]), started at [start] in the owl's time. */
@@ -88,8 +93,6 @@ private object OwlColors {
     val BackFeather = Color(0xFF4A50B0)
     val Bark = Color(0xFF6B4A2F)
     val BarkLight = Color(0xFF8A6446)
-    val Leaf = Color(0xFF6F9C4E)
-    val LeafDark = Color(0xFF557F3B)
     val LeafVein = Color(0x66E6F2D8)
     val Stalk = Color(0xFF5E7A3A)
     val Bubble = Color(0xFFFAF6EA)
@@ -110,6 +113,44 @@ class SkyColors(
     val rim: Color?,
     val text: Color,
     val mini: Color,
+    val year: YearColors,
+)
+
+/** The owl's year's colours (OwlYearScene.kt): mixed from the theme's background and text, as the web mixes them. */
+class YearColors(
+    val cloud: Color,
+    val cloudRain: Color,
+    val rain: Color,
+    val fog: Color,
+    val snow: Color,
+    val snowEdge: Color,
+    val flake: Color,
+    val wind: Color,
+    val bolt: Color,
+    val firefly: Color,
+    val bat: Color,
+    val web: Color,
+    val trail: Color,
+    val petal: Color,
+    val petalEdge: Color,
+)
+
+private fun yearColors(background: Color, content: Color) = YearColors(
+    cloud = lerp(background, content, 0.13f),
+    cloudRain = lerp(lerp(background, content, 0.16f), Color(0xFF8FA3C8), 0.14f),
+    rain = lerp(content, Color(0xFF8FB8E8), 0.55f),
+    fog = content.copy(alpha = 0.12f),
+    snow = lerp(content, Color.White, 0.9f),
+    snowEdge = Color(0xFF7F97B8).copy(alpha = 0.65f),
+    flake = lerp(content, Color(0xFFC9D6E8), 0.5f),
+    wind = content.copy(alpha = 0.24f),
+    bolt = lerp(content, Color(0xFFFFE680), 0.75f),
+    firefly = lerp(content, Color(0xFFD8F060), 0.7f),
+    bat = lerp(content, Color(0xFF2B2740), 0.85f),
+    web = content.copy(alpha = 0.4f),
+    trail = content.copy(alpha = 0.22f),
+    petal = Color(0xFFFDF0F4),
+    petalEdge = Color(0xFFE2B9C6).copy(alpha = 0.6f),
 )
 
 @Composable
@@ -117,6 +158,7 @@ fun skyColors(): SkyColors {
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.surface.luminance() < 0.5f
     return remember(scheme) {
+        val year = yearColors(scheme.surface, scheme.onSurface)
         if (dark) {
             SkyColors(
                 dark = true,
@@ -127,6 +169,7 @@ fun skyColors(): SkyColors {
                 rim = Color(0x33D2D7FF),
                 text = scheme.onSurfaceVariant,
                 mini = Color(0xFF0A0C22),
+                year = year,
             )
         } else {
             SkyColors(
@@ -138,6 +181,7 @@ fun skyColors(): SkyColors {
                 rim = null,
                 text = scheme.onSurfaceVariant,
                 mini = OwlColors.Body,
+                year = year,
             )
         }
     }
@@ -174,24 +218,6 @@ private object OwlShapes {
 /** Where the owl's feet rest on the branch, bent by [bend]. */
 const val FeetY = 413.5f
 
-/**
- * A leaf on the branch: at [x] along it, on its upper side ([below] false)
- * or its lower one, pointing at [angle] degrees (0 is right, 90 down),
- * [size] times the leaf's length.
- */
-private class Leaf(val x: Float, val below: Boolean, val angle: Float, val size: Float, val dark: Boolean)
-
-private val BranchLeaves = listOf(
-    Leaf(92f, below = false, angle = -118f, size = 0.9f, dark = false),
-    Leaf(100f, below = false, angle = -72f, size = 0.8f, dark = true),
-    Leaf(262f, below = true, angle = 112f, size = 0.8f, dark = true),
-    Leaf(292f, below = false, angle = -58f, size = 0.9f, dark = false),
-    Leaf(312f, below = true, angle = 64f, size = 0.85f, dark = true),
-    Leaf(BranchTipX - 2f, below = false, angle = -22f, size = 0.9f, dark = false),
-)
-
-/** The twig that hangs off the branch to the left of the owl, and its leaves at the end and halfway. */
-private const val TwigX = 58f
 
 /**
  * The scene on the app's own background: stars and the moon by night, the
@@ -215,20 +241,36 @@ fun OwlScene(motion: OwlMotion, sky: SkyContent, pull: () -> Float, modifier: Mo
             translate(frame.left, frame.above)
         }) {
             val reveal = motion.reveal.value
-            if (sky.night) {
+            val day = sky.day
+            val wet = day.weather == Weather.Rain || day.weather == Weather.Storm || day.weather == Weather.Snow
+            // Behind cloud or in fog the stars thin out and the moon dims; rain and snow hide the stars.
+            val starsShown = when {
+                wet -> 0f
+                day.weather == Weather.Fog -> 0.3f
+                day.weather == Weather.Cloudy -> 0.7f
+                else -> 1f
+            }
+            val skyLight = if (wet) 0.4f else if (day.weather == Weather.Fog) 0.55f else 1f
+            if (sky.night && starsShown > 0f) {
                 SkyStars.forEachIndexed { i, star ->
-                    val shown = ((reveal * 1.6f) - i * 0.018f).coerceIn(0f, 1f)
+                    val shown = starsShown * ((reveal * 1.6f) - i * 0.018f).coerceIn(0f, 1f)
                     val twinkle = if (motion.reduced) 1f else 0.55f + 0.45f * sin(time * 1.3f + star.phase)
                     drawCircle(colors.star.copy(alpha = 0.85f * shown * twinkle), star.r, Offset(star.x, star.y))
                 }
             }
             withTransform({ translate(0f, -frame.skyLift) }) {
-                if (sky.night) drawMoon(moon, colors, reveal) else drawSun(colors, time, motion.reduced, reveal)
+                if (sky.night) drawMoon(moon, colors, reveal * skyLight) else drawSun(colors, time, motion.reduced, reveal * skyLight)
+                drawSkyOfTheDay(day, sky.night, colors, time, motion.reaction)
                 drawSearchingOwl(motion, colors)
                 sky.shootingStar?.let { drawShootingStar(it, time, colors) }
             }
-            drawBranch(motion.bend.value + 7f * pull().coerceIn(0f, 1f))
-            drawOwl(motion, pull(), colors, measurer)
+            drawFogBehind(day, colors, time)
+            val bend = motion.bend.value + 7f * pull().coerceIn(0f, 1f)
+            drawBranch(bend, day, time)
+            drawSnowOnBranch(day, bend, colors)
+            drawBranchLife(day, sky.night, sky.hour, bend, colors, time, motion.reaction)
+            drawOwl(motion, pull(), colors, measurer, day)
+            drawWeatherFront(day, sky.night, colors, time, SceneView(-frame.left, -frame.above, SceneFrame.SceneWidth + frame.left, SceneFrame.SceneHeight), motion.reaction)
         }
     }
 }
@@ -283,7 +325,7 @@ private fun DrawScope.drawShootingStar(star: ShootingStar, time: Float, colors: 
 }
 
 /** The branch as a filled shape: thick where it comes in, tapering to a rounded tip, with a lighter upper edge. */
-private fun DrawScope.drawBranch(bend: Float) {
+private fun DrawScope.drawBranch(bend: Float, day: OwlDay, time: Float) {
     val outline = Path()
     val steps = 48
     val xs = List(steps + 1) { BranchStartX + (BranchTipX - BranchStartX) * it / steps }
@@ -312,18 +354,11 @@ private fun DrawScope.drawBranch(bend: Float) {
     }
     drawPath(highlight, OwlColors.BarkLight.copy(alpha = 0.7f), style = Stroke(1.4f, cap = StrokeCap.Round))
 
-    drawLeaf(twigEnd, 150f, 1f, dark = false)
-    drawLeaf(twigEnd, 196f, 0.85f, dark = true)
-    drawLeaf(Offset(TwigX - 11f, joinY + 12.5f), 58f, 0.75f, dark = false)
-    BranchLeaves.forEach { leaf ->
-        val half = branchWidth(leaf.x) / 2f - 1.5f
-        val at = Offset(leaf.x, branchY(leaf.x, bend) + if (leaf.below) half else -half)
-        drawLeaf(at, leaf.angle, leaf.size, leaf.dark)
-    }
+    drawSeasonLeaves(day, bend, time) { at, angle, size, colour -> drawLeaf(at, angle, size, colour) }
 }
 
 /** A leaf on a short stalk that starts inside the bark, so it grows out of the wood rather than floating beside it. */
-private fun DrawScope.drawLeaf(at: Offset, angle: Float, size: Float, dark: Boolean) {
+private fun DrawScope.drawLeaf(at: Offset, angle: Float, size: Float, colour: Color) {
     withTransform({
         translate(at.x, at.y)
         rotate(angle, pivot = Offset.Zero)
@@ -331,20 +366,22 @@ private fun DrawScope.drawLeaf(at: Offset, angle: Float, size: Float, dark: Bool
     }) {
         drawLine(OwlColors.Stalk, Offset(-3f, 0f), Offset(2.5f, 0f), strokeWidth = 1.6f, cap = StrokeCap.Round)
         withTransform({ translate(2f, 0f) }) {
-            drawPath(OwlShapes.leaf, if (dark) OwlColors.LeafDark else OwlColors.Leaf)
+            drawPath(OwlShapes.leaf, colour)
             drawPath(OwlShapes.leafVein, OwlColors.LeafVein, style = Stroke(0.9f, cap = StrokeCap.Round))
         }
     }
 }
 
-private fun DrawScope.drawOwl(motion: OwlMotion, pull: Float, colors: SkyColors, measurer: TextMeasurer) {
+private fun DrawScope.drawOwl(motion: OwlMotion, pull: Float, colors: SkyColors, measurer: TextMeasurer, day: OwlDay) {
     val time = motion.time
     val still = motion.reduced || motion.busy || pull > 0f
     val breath = if (still) 0f else sin(time * 1.05f) * 0.012f
     // The pull drives the owl directly, finger and owl as one; the springs carry the rest.
     val g = pull.coerceIn(0f, 1f)
     val ready = pull >= 1f
-    val sx = motion.scaleX.value * (1f + 0.035f * g) * (1f + breath * 0.4f)
+    // In deep winter, or snow, it fluffs itself up.
+    val fluffed = day.season.cold || day.weather == Weather.Snow
+    val sx = motion.scaleX.value * (1f + 0.035f * g) * (1f + breath * 0.4f) * (if (fluffed) 1.05f else 1f)
     val sy = motion.scaleY.value * (1f - 0.07f * g) * (1f + breath)
     val feetY = FeetY + motion.bend.value + 7f * g
     val rim = colors.rim
@@ -380,12 +417,19 @@ private fun DrawScope.drawOwl(motion: OwlMotion, pull: Float, colors: SkyColors,
             }
             drawOval(OwlColors.Body, Offset(-50f, -178f), Size(100f, 80f))
             rim?.let { drawOval(it, Offset(-50f, -178f), Size(100f, 80f), style = Stroke(2f)) }
+            if (day.snowLies) {
+                drawPath(SnowCapPath, colors.year.snow)
+                drawPath(SnowCapPath, colors.year.snowEdge, style = Stroke(0.8f))
+            }
             if (motion.showBack) {
                 drawPath(OwlShapes.back, OwlColors.BackFeather, style = Stroke(2f, cap = StrokeCap.Round))
             } else {
                 // A sleeping owl wakes as it is pulled: one eye, then the other.
-                val lidLeft = minOf(motion.lidLeft.value, 1f - ((pull - 0.45f) / 0.45f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
-                val lidRight = minOf(motion.lidRight.value, 1f - ((pull - 0.15f) / 0.45f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+                // Awake in the rain, it keeps its eyes half shut against it.
+                val squint = (day.weather == Weather.Rain || day.weather == Weather.Storm) && !motion.sleeping && !motion.away && pull == 0f
+                val narrow = if (squint) 0.38f else 0f
+                val lidLeft = maxOf(narrow, minOf(motion.lidLeft.value, 1f - ((pull - 0.45f) / 0.45f).coerceIn(0f, 1f)).coerceIn(0f, 1f))
+                val lidRight = maxOf(narrow, minOf(motion.lidRight.value, 1f - ((pull - 0.15f) / 0.45f).coerceIn(0f, 1f)).coerceIn(0f, 1f))
                 drawEye(-1f, motion, g, lidLeft, OwlShapes.eyeLeft, OwlShapes.closedLeft)
                 drawEye(1f, motion, g, lidRight, OwlShapes.eyeRight, OwlShapes.closedRight)
                 if (motion.brows.value > 0.01f) {
