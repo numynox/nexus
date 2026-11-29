@@ -1,0 +1,127 @@
+package io.github.numynox.nexus.noctua.ui
+
+import io.github.numynox.nexus.noctua.ui.feed.owl.Marked
+import io.github.numynox.nexus.noctua.ui.feed.owl.Mulberry32
+import io.github.numynox.nexus.noctua.ui.feed.owl.Visitor
+import io.github.numynox.nexus.noctua.ui.feed.owl.Weather
+import io.github.numynox.nexus.noctua.ui.feed.owl.easterSunday
+import io.github.numynox.nexus.noctua.ui.feed.owl.leafColor
+import io.github.numynox.nexus.noctua.ui.feed.owl.markedDay
+import io.github.numynox.nexus.noctua.ui.feed.owl.owlDate
+import io.github.numynox.nexus.noctua.ui.feed.owl.owlDay
+import io.github.numynox.nexus.noctua.ui.feed.owl.season
+import java.time.Instant
+import java.time.LocalDate
+import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The web's owlYear.test.ts: the same numbers, so both clients roll the same day. */
+class OwlYearTest {
+    @Test
+    fun mulberry32MatchesTheWeb() {
+        val random = Mulberry32(20261129)
+        assertEquals(
+            listOf("0.5282446686", "0.8922686258", "0.7637745398"),
+            List(3) { "%.10f".format(Locale.ROOT, random.next()) },
+        )
+    }
+
+    private class Roll(
+        val date: String, val weather: Weather, val day: Visitor?, val night: Visitor?,
+        val snowLies: Boolean, val frost: Boolean, val marked: Marked?, val leaves: String,
+    )
+
+    // The same table as owlYear.test.ts's ROLLS.
+    private val rolls = listOf(
+        Roll("2026-11-29", Weather.Rain, null, null, false, false, null, "0.0492"),
+        Roll("2027-01-14", Weather.Cloudy, Visitor.Robin, null, true, false, null, "0.0000"),
+        Roll("2027-04-26", Weather.Fog, Visitor.BlueTit, null, false, false, null, "0.6200"),
+        Roll("2027-06-24", Weather.Clear, null, Visitor.Moth, false, false, null, "1.0000"),
+        Roll("2027-07-19", Weather.Clear, null, null, false, false, null, "1.0000"),
+        Roll("2027-09-21", Weather.Fog, Visitor.Web, null, false, false, null, "1.0000"),
+        Roll("2027-10-14", Weather.Rain, Visitor.Snail, null, false, false, null, "0.8033"),
+        Roll("2027-12-24", Weather.Fog, null, null, false, true, Marked.Christmas, "0.0000"),
+        Roll("2028-02-29", Weather.Fog, null, null, true, false, null, "0.0000"),
+        Roll("2030-08-12", Weather.Clear, null, null, false, false, Marked.Perseids, "1.0000"),
+    )
+
+    @Test
+    fun theRollsBothClientsAgreeOn() {
+        for (r in rolls) {
+            val o = owlDay(LocalDate.parse(r.date))
+            assertEquals(r.date, listOf(r.weather, r.day, r.night, r.snowLies, r.frost, r.marked, r.leaves),
+                listOf(o.weather, o.dayVisitor, o.nightVisitor, o.snowLies, o.frost, o.marked, "%.4f".format(Locale.ROOT, o.leaves)))
+        }
+    }
+
+    private fun everyDay(from: Int, until: Int) = generateSequence(LocalDate.of(from, 1, 1)) { it.plusDays(1) }.takeWhile { it.year < until }
+
+    @Test
+    fun theWeatherFollowsTheSeasons() {
+        val days = everyDay(2027, 2037).map { owlDay(it) }.toList()
+        assertTrue(days.none { it.date.monthValue in 5..10 && it.weather == Weather.Snow })
+        assertTrue(days.none { (it.date.monthValue >= 11 || it.date.monthValue <= 3) && it.weather == Weather.Storm })
+        assertTrue(days.count { it.weather == Weather.Snow } > 100)
+    }
+
+    @Test
+    fun visitorsFitTheSeasonAndAMarkedDayReplacesThem() {
+        for (o in everyDay(2027, 2031).map { owlDay(it) }) {
+            val m = o.date.monthValue
+            if (o.dayVisitor == Visitor.Robin) assertTrue(m >= 11 || m <= 2)
+            if (o.nightVisitor == Visitor.Fireflies) assertTrue(m == 6 || m == 7)
+            if (o.dayVisitor == Visitor.Snail || o.nightVisitor == Visitor.Snail) assertEquals(Weather.Rain, o.weather)
+            assertTrue(o.dayVisitor !in setOf(Visitor.Fireflies, Visitor.Moth, Visitor.Bat))
+            if (o.marked != null) assertNull(o.nightVisitor)
+            if (o.marked == Marked.Christmas) assertNull(o.dayVisitor)
+        }
+    }
+
+    @Test
+    fun theSkyClearsOnTheNightsWithSomethingToWatch() {
+        val wet = setOf(Weather.Rain, Weather.Storm, Weather.Fog)
+        for (y in 2020 until 2060) {
+            assertTrue(owlDay(LocalDate.of(y, 12, 31)).weather !in wet)
+            for (d in 11..13) assertTrue(owlDay(LocalDate.of(y, 8, d)).weather !in wet)
+        }
+    }
+
+    @Test
+    fun easterAndTheOtherMarkedDays() {
+        assertEquals(LocalDate.of(2026, 4, 5), easterSunday(2026))
+        assertEquals(LocalDate.of(2027, 3, 28), easterSunday(2027))
+        assertEquals(LocalDate.of(2030, 4, 21), easterSunday(2030))
+        assertEquals(Marked.Easter, markedDay(LocalDate.of(2027, 3, 26)))
+        assertEquals(Marked.Easter, markedDay(LocalDate.of(2027, 3, 29)))
+        assertNull(markedDay(LocalDate.of(2027, 3, 30)))
+        assertEquals(Marked.Nikolaus, markedDay(LocalDate.of(2026, 12, 6)))
+        assertEquals(Marked.Christmas, markedDay(LocalDate.of(2026, 12, 24)))
+        assertEquals(Marked.NewYear, markedDay(LocalDate.of(2026, 12, 31)))
+        assertEquals(Marked.Halloween, markedDay(LocalDate.of(2026, 10, 31)))
+        assertEquals(Marked.Perseids, markedDay(LocalDate.of(2026, 8, 13)))
+        assertNull(markedDay(LocalDate.of(2026, 11, 11)))
+    }
+
+    @Test
+    fun theOwlsDayRunsFromSunriseToSunrise() {
+        assertEquals(LocalDate.of(2026, 12, 20), owlDate(Instant.parse("2026-12-21T06:00:00Z")))
+        assertEquals(LocalDate.of(2026, 12, 21), owlDate(Instant.parse("2026-12-21T09:00:00Z")))
+        assertEquals(LocalDate.of(2026, 12, 31), owlDate(Instant.parse("2026-12-31T23:30:00Z")))
+    }
+
+    @Test
+    fun theBranchThroughTheYear() {
+        assertEquals(0f, season(20).fullness)
+        assertTrue(season(20).cold)
+        assertTrue(season(70).buds > 0f && season(90).blossom > 0f)
+        assertEquals(1f, season(200).fullness)
+        assertTrue(season(270).acorns)
+        assertTrue(season(333).fullness in 0f..0.1f)
+        assertEquals(0x5B8A3F, leafColor(200f, false))
+        assertEquals(0xE0A22D, leafColor(290f, false))
+        assertEquals(0x86A753, leafColor(100f, true))
+    }
+}

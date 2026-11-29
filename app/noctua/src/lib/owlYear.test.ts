@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { easterSunday, hex, leafColor, markedDay, mulberry32, owlDate, owlDay, season } from "./owlYear.ts";
+
+test("mulberry32 gives the same numbers as the Android app's", () => {
+  const random = mulberry32(20261129);
+  assert.deepEqual(
+    [random(), random(), random()].map((v) => v.toFixed(10)),
+    ["0.5282446686", "0.8922686258", "0.7637745398"],
+  );
+});
+
+// The same table is pinned in the Android app's OwlYearTest: both clients roll the same day.
+const ROLLS: [number, number, number, string, string | null, string | null, boolean, boolean, string | null, string][] = [
+  [2026, 11, 29, "rain", null, null, false, false, null, "0.0492"],
+  [2027, 1, 14, "cloudy", "robin", null, true, false, null, "0.0000"],
+  [2027, 4, 26, "fog", "bluetit", null, false, false, null, "0.6200"],
+  [2027, 6, 24, "clear", null, "moth", false, false, null, "1.0000"],
+  [2027, 7, 19, "clear", null, null, false, false, null, "1.0000"],
+  [2027, 9, 21, "fog", "web", null, false, false, null, "1.0000"],
+  [2027, 10, 14, "rain", "snail", null, false, false, null, "0.8033"],
+  [2027, 12, 24, "fog", null, null, false, true, "christmas", "0.0000"],
+  [2028, 2, 29, "fog", null, null, true, false, null, "0.0000"],
+  [2030, 8, 12, "clear", null, null, false, false, "perseids", "1.0000"],
+];
+
+test("the rolls both clients agree on", () => {
+  for (const [y, m, d, weather, dayVisitor, nightVisitor, snowLies, frost, marked, leaves] of ROLLS) {
+    const o = owlDay(y, m, d);
+    assert.deepEqual(
+      [o.weather, o.dayVisitor, o.nightVisitor, o.snowLies, o.frost, o.marked, o.leaves.toFixed(4)],
+      [weather, dayVisitor, nightVisitor, snowLies, frost, marked, leaves],
+      `${y}-${m}-${d}`,
+    );
+  }
+});
+
+test("the weather follows the seasons", () => {
+  const count = (months: number[], weather: string) => {
+    let n = 0;
+    for (let y = 2027; y < 2037; y++)
+      for (const m of months) for (let d = 1; d <= 28; d++) if (owlDay(y, m, d).weather === weather) n++;
+    return n;
+  };
+  assert.equal(count([5, 6, 7, 8, 9, 10], "snow"), 0);
+  assert.ok(count([12, 1, 2], "snow") > 100);
+  assert.equal(count([11, 12, 1, 2, 3], "storm"), 0);
+  assert.ok(count([6, 7, 8], "storm") > 50);
+});
+
+test("visitors fit the season, and a marked day replaces them", () => {
+  for (let y = 2027; y < 2031; y++) {
+    for (let doy = 0; doy < 365; doy++) {
+      const at = new Date(Date.UTC(y, 0, 1 + doy));
+      const o = owlDay(y, at.getUTCMonth() + 1, at.getUTCDate());
+      if (o.dayVisitor === "robin") assert.ok(o.month >= 11 || o.month <= 2);
+      if (o.nightVisitor === "fireflies") assert.ok(o.month === 6 || o.month === 7);
+      if (o.dayVisitor === "snail" || o.nightVisitor === "snail") assert.equal(o.weather, "rain");
+      assert.ok(!["fireflies", "moth", "bat"].includes(o.dayVisitor ?? ""), "night visitors stay at night");
+      if (o.marked) assert.equal(o.nightVisitor, null);
+      if (o.marked === "christmas") assert.equal(o.dayVisitor, null);
+    }
+  }
+});
+
+test("the sky clears on the nights with something to watch", () => {
+  for (let y = 2020; y < 2060; y++) {
+    assert.ok(!["rain", "storm", "fog"].includes(owlDay(y, 12, 31).weather));
+    for (const d of [11, 12, 13]) assert.ok(!["rain", "storm", "fog"].includes(owlDay(y, 8, d).weather));
+  }
+});
+
+test("Easter and the other marked days", () => {
+  assert.deepEqual(easterSunday(2026), { month: 4, day: 5 });
+  assert.deepEqual(easterSunday(2027), { month: 3, day: 28 });
+  assert.deepEqual(easterSunday(2030), { month: 4, day: 21 });
+  assert.equal(markedDay(2027, 3, 26), "easter"); // Good Friday
+  assert.equal(markedDay(2027, 3, 29), "easter"); // Easter Monday
+  assert.equal(markedDay(2027, 3, 30), null);
+  assert.equal(markedDay(2026, 12, 6), "nikolaus");
+  assert.equal(markedDay(2026, 12, 24), "christmas");
+  assert.equal(markedDay(2026, 12, 31), "newyear");
+  assert.equal(markedDay(2026, 10, 31), "halloween");
+  assert.equal(markedDay(2026, 8, 13), "perseids");
+  assert.equal(markedDay(2026, 11, 11), null); // St Martin was dropped
+});
+
+test("the owl's day runs from sunrise to sunrise", () => {
+  assert.deepEqual(owlDate(new Date("2026-12-21T06:00:00Z")), { year: 2026, month: 12, day: 20 }); // 07:00 CET, still dark
+  assert.deepEqual(owlDate(new Date("2026-12-21T09:00:00Z")), { year: 2026, month: 12, day: 21 });
+  // New Year's night, after midnight in Berlin: still New Year's Eve for the owl.
+  assert.equal(owlDay(2026, 12, 31).marked, "newyear");
+  assert.deepEqual(owlDate(new Date("2026-12-31T23:30:00Z")), { year: 2026, month: 12, day: 31 });
+});
+
+test("the branch through the year", () => {
+  assert.equal(season(20).fullness, 0);
+  assert.ok(season(20).cold);
+  assert.ok(season(70).buds > 0 && season(90).blossom > 0);
+  assert.equal(season(200).fullness, 1);
+  assert.ok(season(270).acorns);
+  assert.ok(season(333).fullness > 0 && season(333).fullness < 0.1);
+  assert.equal(hex(leafColor(200, false)), "#5b8a3f");
+  assert.equal(hex(leafColor(290, false)), "#e0a22d");
+  assert.equal(hex(leafColor(100, true)), "#86a753");
+});
