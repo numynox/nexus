@@ -172,6 +172,11 @@ class OwlScreenshot {
     }
 
     @Test
+    fun frostedWebNightDark() = on(2027, 1, 20).let {
+        shot(night(it), ThemeMode.Dark, "62-owl-frosted-web-night-dark", owlDay(it).copy(weather = Weather.Fog, snowLies = false, frost = true, nightVisitor = Visitor.Web))
+    }
+
+    @Test
     fun easterDayDark() = on(2027, 3, 28).let {
         shot(noon(it), ThemeMode.Dark, "61-owl-easter-day-dark", owlDay(it).copy(weather = Weather.Clear))
     }
