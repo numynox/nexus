@@ -39,6 +39,14 @@ and bats. St Martin, Advent, Rosenmontag and a birthday were dropped.
   rain, fireflies around midsummer, and bats on autumn nights. A marked day
   replaces the visitor so the branch never gets crowded. On the two sky
   nights, New Year's Eve and the Perseids, rain, storm and fog clear.
+  *2026-11-30:* the first rules left every night from November to March
+  without a visitor (each night visitor was a summer one), so the visitors
+  now come in the months they really do in Central Europe, most often in
+  their own season. Squirrels, robins and blue tits come all year;
+  brimstones from February; ladybirds and snails from March to October and
+  November. Some moth flies on any dry night, bats on mild nights from March
+  to November. A web is dewy from September to November and frosted on clear
+  or foggy winter days. Fireflies stay at midsummer.
 - **No box ever shows.** Weather fades out towards the panel's edges, which
   are measured in scene units (`view` on the web, `SceneView` on Android).
   Falling things start just above the panel. Colours mix the theme's
