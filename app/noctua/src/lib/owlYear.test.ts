@@ -13,14 +13,15 @@ test("mulberry32 gives the same numbers as the Android app's", () => {
 // The same table is pinned in the Android app's OwlYearTest: both clients roll the same day.
 const ROLLS: [number, number, number, string, string | null, string | null, boolean, boolean, string | null, string][] = [
   [2026, 11, 29, "rain", null, null, false, false, null, "0.0492"],
-  [2027, 1, 14, "cloudy", "robin", null, true, false, null, "0.0000"],
+  [2026, 11, 30, "rain", "snail", "snail", false, false, null, "0.0328"],
+  [2027, 1, 14, "cloudy", "bluetit", null, true, false, null, "0.0000"],
   [2027, 4, 26, "fog", "bluetit", null, false, false, null, "0.6200"],
   [2027, 6, 24, "clear", null, "moth", false, false, null, "1.0000"],
   [2027, 7, 19, "clear", null, null, false, false, null, "1.0000"],
   [2027, 9, 21, "fog", "web", null, false, false, null, "1.0000"],
   [2027, 10, 14, "rain", "snail", null, false, false, null, "0.8033"],
   [2027, 12, 24, "fog", null, null, false, true, "christmas", "0.0000"],
-  [2028, 2, 29, "fog", null, null, true, false, null, "0.0000"],
+  [2028, 2, 29, "fog", null, "web", true, false, null, "0.0000"],
   [2030, 8, 12, "clear", null, null, false, false, "perseids", "1.0000"],
 ];
 
@@ -48,14 +49,29 @@ test("the weather follows the seasons", () => {
   assert.ok(count([6, 7, 8], "storm") > 50);
 });
 
+test("winter nights get visitors too", () => {
+  let nights = 0;
+  let visited = 0;
+  for (let y = 2027; y < 2037; y++)
+    for (const m of [12, 1, 2])
+      for (let d = 1; d <= 28; d++) {
+        nights++;
+        if (owlDay(y, m, d).nightVisitor) visited++;
+      }
+  assert.ok(visited / nights > 0.2, `${visited} of ${nights}`);
+});
+
 test("visitors fit the season, and a marked day replaces them", () => {
   for (let y = 2027; y < 2031; y++) {
     for (let doy = 0; doy < 365; doy++) {
       const at = new Date(Date.UTC(y, 0, 1 + doy));
       const o = owlDay(y, at.getUTCMonth() + 1, at.getUTCDate());
-      if (o.dayVisitor === "robin") assert.ok(o.month >= 11 || o.month <= 2);
+      const winter = o.month === 12 || o.month <= 2;
       if (o.nightVisitor === "fireflies") assert.ok(o.month === 6 || o.month === 7);
-      if (o.dayVisitor === "snail" || o.nightVisitor === "snail") assert.equal(o.weather, "rain");
+      if (o.dayVisitor === "snail" || o.nightVisitor === "snail") assert.ok(o.weather === "rain" && !winter);
+      if (o.nightVisitor === "bat") assert.ok(!winter, "bats hibernate in deep winter");
+      if (o.dayVisitor === "butterfly") assert.ok(o.month >= 2 && o.month <= 10);
+      if (o.nightVisitor === "moth") assert.ok(!["rain", "storm", "fog", "snow"].includes(o.weather));
       assert.ok(!["fireflies", "moth", "bat"].includes(o.dayVisitor ?? ""), "night visitors stay at night");
       if (o.marked) assert.equal(o.nightVisitor, null);
       if (o.marked === "christmas") assert.equal(o.dayVisitor, null);
