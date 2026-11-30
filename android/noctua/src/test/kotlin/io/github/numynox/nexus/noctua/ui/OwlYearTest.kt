@@ -37,14 +37,15 @@ class OwlYearTest {
     // The same table as owlYear.test.ts's ROLLS.
     private val rolls = listOf(
         Roll("2026-11-29", Weather.Rain, null, null, false, false, null, "0.0492"),
-        Roll("2027-01-14", Weather.Cloudy, Visitor.Robin, null, true, false, null, "0.0000"),
+        Roll("2026-11-30", Weather.Rain, Visitor.Snail, Visitor.Snail, false, false, null, "0.0328"),
+        Roll("2027-01-14", Weather.Cloudy, Visitor.BlueTit, null, true, false, null, "0.0000"),
         Roll("2027-04-26", Weather.Fog, Visitor.BlueTit, null, false, false, null, "0.6200"),
         Roll("2027-06-24", Weather.Clear, null, Visitor.Moth, false, false, null, "1.0000"),
         Roll("2027-07-19", Weather.Clear, null, null, false, false, null, "1.0000"),
         Roll("2027-09-21", Weather.Fog, Visitor.Web, null, false, false, null, "1.0000"),
         Roll("2027-10-14", Weather.Rain, Visitor.Snail, null, false, false, null, "0.8033"),
         Roll("2027-12-24", Weather.Fog, null, null, false, true, Marked.Christmas, "0.0000"),
-        Roll("2028-02-29", Weather.Fog, null, null, true, false, null, "0.0000"),
+        Roll("2028-02-29", Weather.Fog, null, Visitor.Web, true, false, null, "0.0000"),
         Roll("2030-08-12", Weather.Clear, null, null, false, false, Marked.Perseids, "1.0000"),
     )
 
@@ -71,13 +72,24 @@ class OwlYearTest {
     fun visitorsFitTheSeasonAndAMarkedDayReplacesThem() {
         for (o in everyDay(2027, 2031).map { owlDay(it) }) {
             val m = o.date.monthValue
-            if (o.dayVisitor == Visitor.Robin) assertTrue(m >= 11 || m <= 2)
+            val winter = m == 12 || m <= 2
             if (o.nightVisitor == Visitor.Fireflies) assertTrue(m == 6 || m == 7)
-            if (o.dayVisitor == Visitor.Snail || o.nightVisitor == Visitor.Snail) assertEquals(Weather.Rain, o.weather)
+            if (o.dayVisitor == Visitor.Snail || o.nightVisitor == Visitor.Snail) assertTrue(o.weather == Weather.Rain && !winter)
+            if (o.nightVisitor == Visitor.Bat) assertTrue("bats hibernate in deep winter", !winter)
+            if (o.dayVisitor == Visitor.Butterfly) assertTrue(m in 2..10)
+            if (o.nightVisitor == Visitor.Moth) assertTrue(o.weather !in setOf(Weather.Rain, Weather.Storm, Weather.Fog, Weather.Snow))
             assertTrue(o.dayVisitor !in setOf(Visitor.Fireflies, Visitor.Moth, Visitor.Bat))
             if (o.marked != null) assertNull(o.nightVisitor)
             if (o.marked == Marked.Christmas) assertNull(o.dayVisitor)
         }
+    }
+
+    @Test
+    fun winterNightsGetVisitorsToo() {
+        val nights = generateSequence(LocalDate.of(2027, 1, 1)) { it.plusDays(1) }.takeWhile { it.year < 2037 }
+            .filter { (it.monthValue == 12 || it.monthValue <= 2) && it.dayOfMonth <= 28 }.toList()
+        val visited = nights.count { owlDay(it).nightVisitor != null }
+        assertTrue("$visited of ${nights.size}", visited.toFloat() / nights.size > 0.2f)
     }
 
     @Test

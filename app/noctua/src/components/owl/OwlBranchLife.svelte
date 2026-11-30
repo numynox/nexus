@@ -40,7 +40,7 @@
     WEB_CENTRE,
     webAnchors,
   } from "../../lib/owlArt";
-  import { LEAF_SLOTS, season, type OwlDay } from "../../lib/owlYear";
+  import { isWinter, LEAF_SLOTS, season, type OwlDay } from "../../lib/owlYear";
   import OwlShapes from "./OwlShapes.svelte";
 
   interface Props {
@@ -75,6 +75,8 @@
     return `${rays} ${rings}`;
   });
   const snailAt = $derived(snailX(hour));
+  /** In winter the web is rimed with frost instead of dew. */
+  const frosted = $derived(isWinter(day.month));
 </script>
 
 <defs>
@@ -120,7 +122,13 @@
     {#key keyOf("web")}
       <g style={ride(270)} data-tap="web">
         <g class:wobble={acts("web")} style="transform-origin:{WEB_CENTRE.x}px {branchY(WEB_CENTRE.x, 0)}px">
-          <path d={webPath} stroke="var(--owl-web)" stroke-width=".6" fill="none" />
+          <path
+            d={webPath}
+            stroke={frosted ? "var(--owl-snow)" : "var(--owl-web)"}
+            stroke-opacity={frosted ? 0.85 : 1}
+            stroke-width={frosted ? 0.9 : 0.6}
+            fill="none"
+          />
           {#each anchors as [ax, ay], i (i)}
             {#each [0.4, 0.8] as f, j (j)}
               <circle
@@ -128,8 +136,8 @@
                 style="animation-delay:-{(i * 0.7 + j).toFixed(1)}s"
                 cx={WEB_CENTRE.x + (ax - WEB_CENTRE.x) * f}
                 cy={WEB_CENTRE.y + (ay - WEB_CENTRE.y) * f}
-                r="1"
-                fill="var(--owl-star)"
+                r={frosted ? 1.3 : 1}
+                fill={frosted ? "var(--owl-snow)" : "var(--owl-star)"}
               />
             {/each}
           {/each}

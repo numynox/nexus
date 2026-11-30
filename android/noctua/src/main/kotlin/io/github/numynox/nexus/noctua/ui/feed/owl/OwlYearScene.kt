@@ -286,11 +286,14 @@ fun DrawScope.drawBranchLife(day: OwlDay, night: Boolean, hour: Int, bend: Float
                 }
                 web.close()
             }
-            drawPath(web, colors.year.web, style = Stroke(0.6f))
+            // In winter the web is rimed with frost instead of dew.
+            val frosted = isWinter(day.date.monthValue)
+            drawPath(web, if (frosted) colors.year.snow.copy(alpha = 0.85f) else colors.year.web, style = Stroke(if (frosted) 0.9f else 0.6f))
             anchors.forEachIndexed { i, (ax, ay) ->
                 listOf(0.4f, 0.8f).forEachIndexed { j, f ->
                     val glint = 0.65f + 0.35f * cos(Tau * (time / 3f + (i * 0.7f + j) / 3f))
-                    drawCircle(colors.star.copy(alpha = glint), 1f, Offset(WebCentreX + (ax - WebCentreX) * f, WebCentreY + (ay - WebCentreY) * f))
+                    val dew = if (frosted) colors.year.snow else colors.star
+                    drawCircle(dew.copy(alpha = glint), if (frosted) 1.3f else 1f, Offset(WebCentreX + (ax - WebCentreX) * f, WebCentreY + (ay - WebCentreY) * f))
                 }
             }
         }

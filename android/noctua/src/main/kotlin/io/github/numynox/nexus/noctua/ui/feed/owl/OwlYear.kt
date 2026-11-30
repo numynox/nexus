@@ -57,18 +57,37 @@ private class VisitorRule(
     val weight: (month: Int, weather: Weather) -> Int,
 )
 
-/** In this order in both clients: the pick walks the list. */
+/** Winter in the owl's year: December to February. */
+fun isWinter(month: Int) = month == 12 || month <= 2
+
+/**
+ * In this order in both clients: the pick walks the list. Each visitor
+ * comes in the months it really is about in Central Europe, most often in its
+ * own season (decisions/2026-11-29-the-owls-year.md, 2026-11-30).
+ */
 private val VisitorRules = listOf(
-    VisitorRule(Visitor.Squirrel, When.Day, { m, w, _ -> m in 2..11 && w != Weather.Rain && w != Weather.Storm }, { m, _ -> if (m >= 9) 5 else 3 }),
-    VisitorRule(Visitor.Robin, When.Day, { m, w, _ -> (m >= 11 || m <= 2) && w != Weather.Storm }, { _, _ -> 4 }),
-    VisitorRule(Visitor.BlueTit, When.Day, { m, w, _ -> m in 3..5 && w !in setOf(Weather.Rain, Weather.Storm, Weather.Snow) }, { _, _ -> 3 }),
-    VisitorRule(Visitor.Snail, When.Both, { m, w, _ -> m in 4..10 && w == Weather.Rain }, { _, _ -> 7 }),
-    VisitorRule(Visitor.Ladybird, When.Day, { m, w, _ -> m in 4..8 && (w == Weather.Clear || w == Weather.Cloudy) }, { _, _ -> 2 }),
-    VisitorRule(Visitor.Butterfly, When.Day, { m, w, _ -> m in 4..9 && w == Weather.Clear }, { _, _ -> 3 }),
+    // Squirrels don't hibernate: out all year, in snow too, busiest in autumn.
+    VisitorRule(Visitor.Squirrel, When.Day, { _, w, _ -> w != Weather.Rain && w != Weather.Storm }, { m, _ -> if (m in 9..11) 5 else if (isWinter(m)) 4 else 3 }),
+    // Robins and blue tits stay all year, most noticed in winter (and the tits in spring).
+    VisitorRule(Visitor.Robin, When.Day, { _, w, _ -> w != Weather.Storm }, { m, _ -> if (m >= 11 || m <= 2) 4 else 1 }),
+    VisitorRule(Visitor.BlueTit, When.Day, { _, w, _ -> w != Weather.Rain && w != Weather.Storm }, { m, _ -> if (m in 3..5 || isWinter(m)) 3 else 1 }),
+    // Snails come out whenever it is mild and wet.
+    VisitorRule(Visitor.Snail, When.Both, { m, w, _ -> m in 3..11 && w == Weather.Rain }, { _, _ -> 7 }),
+    // Ladybirds and brimstones overwinter as adults and are out on the first warm days.
+    VisitorRule(Visitor.Ladybird, When.Day, { m, w, _ -> m in 3..10 && (w == Weather.Clear || w == Weather.Cloudy) }, { m, _ -> if (m in 4..8) 2 else 1 }),
+    VisitorRule(Visitor.Butterfly, When.Day, { m, w, _ -> m in 2..10 && w == Weather.Clear }, { m, _ -> if (m in 4..9) 3 else 1 }),
     VisitorRule(Visitor.Fireflies, When.Night, { _, w, doy -> doy in 160..198 && (w == Weather.Clear || w == Weather.Cloudy) }, { _, _ -> 10 }),
-    VisitorRule(Visitor.Moth, When.Night, { m, w, _ -> m in 5..9 && w !in setOf(Weather.Rain, Weather.Storm, Weather.Fog) }, { _, _ -> 3 }),
-    VisitorRule(Visitor.Bat, When.Night, { m, w, _ -> m in 4..10 && w in setOf(Weather.Clear, Weather.Cloudy, Weather.Wind) }, { _, _ -> 3 }),
-    VisitorRule(Visitor.Web, When.Both, { m, w, _ -> m in 9..10 && w in setOf(Weather.Fog, Weather.Clear, Weather.Cloudy) }, { _, w -> if (w == Weather.Fog) 8 else 2 }),
+    // Some moth flies all year: winter moths in November and December, early moths from January.
+    VisitorRule(Visitor.Moth, When.Night, { _, w, _ -> w !in setOf(Weather.Rain, Weather.Storm, Weather.Fog, Weather.Snow) }, { m, _ -> if (m in 5..9) 3 else 2 }),
+    // Bats hibernate in deep winter but fly on mild nights in November and March.
+    VisitorRule(Visitor.Bat, When.Night, { m, w, _ -> m in 3..11 && w in setOf(Weather.Clear, Weather.Cloudy, Weather.Wind) }, { m, _ -> if (m in 4..10) 3 else 2 }),
+    // Dewy webs in autumn, frosted ones on clear or foggy winter days.
+    VisitorRule(
+        Visitor.Web,
+        When.Both,
+        { m, w, _ -> (m in 9..11 && w in setOf(Weather.Fog, Weather.Clear, Weather.Cloudy)) || (isWinter(m) && (w == Weather.Fog || w == Weather.Clear)) },
+        { m, w -> if (isWinter(m)) 3 else if (w == Weather.Fog) 8 else 2 },
+    ),
 )
 
 /** How often a visitor comes, when one fits: 5 in 10 days, 4 in 10 nights, most midsummer nights for the fireflies. */

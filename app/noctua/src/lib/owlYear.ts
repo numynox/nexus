@@ -64,18 +64,37 @@ interface VisitorRule {
 
 const among = (weather: Weather, list: Weather[]) => list.includes(weather);
 
-/** In this order in both clients: the pick walks the list. */
+/** Winter in the owl's year: December to February. */
+export const isWinter = (month: number) => month === 12 || month <= 2;
+
+/**
+ * In this order in both clients: the pick walks the list. Each visitor
+ * comes in the months it really is about in Central Europe, most often in its
+ * own season (decisions/2026-11-29-the-owls-year.md, 2026-11-30).
+ */
 const VISITOR_RULES: VisitorRule[] = [
-  { visitor: "squirrel", when: "day", fits: (m, w) => m >= 2 && m <= 11 && !among(w, ["rain", "storm"]), weight: (m) => (m >= 9 ? 5 : 3) },
-  { visitor: "robin", when: "day", fits: (m, w) => (m >= 11 || m <= 2) && w !== "storm", weight: () => 4 },
-  { visitor: "bluetit", when: "day", fits: (m, w) => m >= 3 && m <= 5 && !among(w, ["rain", "storm", "snow"]), weight: () => 3 },
-  { visitor: "snail", when: "both", fits: (m, w) => m >= 4 && m <= 10 && w === "rain", weight: () => 7 },
-  { visitor: "ladybird", when: "day", fits: (m, w) => m >= 4 && m <= 8 && among(w, ["clear", "cloudy"]), weight: () => 2 },
-  { visitor: "butterfly", when: "day", fits: (m, w) => m >= 4 && m <= 9 && w === "clear", weight: () => 3 },
+  // Squirrels don't hibernate: out all year, in snow too, busiest in autumn.
+  { visitor: "squirrel", when: "day", fits: (_, w) => !among(w, ["rain", "storm"]), weight: (m) => (m >= 9 && m <= 11 ? 5 : isWinter(m) ? 4 : 3) },
+  // Robins and blue tits stay all year, most noticed in winter (and the tits in spring).
+  { visitor: "robin", when: "day", fits: (_, w) => w !== "storm", weight: (m) => (m >= 11 || m <= 2 ? 4 : 1) },
+  { visitor: "bluetit", when: "day", fits: (_, w) => !among(w, ["rain", "storm"]), weight: (m) => ((m >= 3 && m <= 5) || isWinter(m) ? 3 : 1) },
+  // Snails come out whenever it is mild and wet.
+  { visitor: "snail", when: "both", fits: (m, w) => m >= 3 && m <= 11 && w === "rain", weight: () => 7 },
+  // Ladybirds and brimstones overwinter as adults and are out on the first warm days.
+  { visitor: "ladybird", when: "day", fits: (m, w) => m >= 3 && m <= 10 && among(w, ["clear", "cloudy"]), weight: (m) => (m >= 4 && m <= 8 ? 2 : 1) },
+  { visitor: "butterfly", when: "day", fits: (m, w) => m >= 2 && m <= 10 && w === "clear", weight: (m) => (m >= 4 && m <= 9 ? 3 : 1) },
   { visitor: "fireflies", when: "night", fits: (_, w, doy) => doy >= 160 && doy <= 198 && among(w, ["clear", "cloudy"]), weight: () => 10 },
-  { visitor: "moth", when: "night", fits: (m, w) => m >= 5 && m <= 9 && !among(w, ["rain", "storm", "fog"]), weight: () => 3 },
-  { visitor: "bat", when: "night", fits: (m, w) => m >= 4 && m <= 10 && among(w, ["clear", "cloudy", "wind"]), weight: () => 3 },
-  { visitor: "web", when: "both", fits: (m, w) => m >= 9 && m <= 10 && among(w, ["fog", "clear", "cloudy"]), weight: (_, w) => (w === "fog" ? 8 : 2) },
+  // Some moth flies all year: winter moths in November and December, early moths from January.
+  { visitor: "moth", when: "night", fits: (_, w) => !among(w, ["rain", "storm", "fog", "snow"]), weight: (m) => (m >= 5 && m <= 9 ? 3 : 2) },
+  // Bats hibernate in deep winter but fly on mild nights in November and March.
+  { visitor: "bat", when: "night", fits: (m, w) => m >= 3 && m <= 11 && among(w, ["clear", "cloudy", "wind"]), weight: (m) => (m >= 4 && m <= 10 ? 3 : 2) },
+  // Dewy webs in autumn, frosted ones on clear or foggy winter days.
+  {
+    visitor: "web",
+    when: "both",
+    fits: (m, w) => (m >= 9 && m <= 11 && among(w, ["fog", "clear", "cloudy"])) || (isWinter(m) && among(w, ["fog", "clear"])),
+    weight: (m, w) => (isWinter(m) ? 3 : w === "fog" ? 8 : 2),
+  },
 ];
 
 /** How often a visitor comes, when one fits: 5 in 10 days, 4 in 10 nights, most midsummer nights for the fireflies. */
