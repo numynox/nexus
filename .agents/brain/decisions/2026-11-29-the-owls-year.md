@@ -31,6 +31,10 @@ and bats. St Martin, Advent, Rosenmontag and a birthday were dropped.
 - **The weather is weighted by month.** It is one of clear, cloudy, rain,
   snow, fog, wind, or a storm (summer only). Snow stays on the branch for a
   day if the next one is dry and cold.
+  *2026-12-01:* rain came up too often (a quarter of November days, and the
+  first two days after release both rained), and a rainy scene is a whole
+  day of it. Rain is now about 40% rarer in every month, the difference
+  going to cloudy: about 14% of November days, 9% over the year.
 - **The owl's day runs from sunrise to sunrise in Frankfurt.** Nothing
   changes while it is awake, and New Year's Eve still holds after midnight.
   It is the UTC date of the last sunrise, so there are no time zones to

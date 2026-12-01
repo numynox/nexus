@@ -30,20 +30,24 @@ class Mulberry32(seed: Int) {
 
 enum class Weather { Clear, Cloudy, Rain, Snow, Fog, Wind, Storm }
 
-/** How likely each weather is, by month (January first), in the order of [Weather]. */
+/**
+ * How likely each weather is, by month (January first), in the order of
+ * [Weather]. Rain is rarer than real days with a drop of rain: a rainy scene
+ * is a whole day of it, and it was too often (2026-12-01).
+ */
 private val WeatherWeights = listOf(
-    listOf(24, 26, 10, 24, 14, 2, 0),
-    listOf(24, 24, 14, 18, 12, 8, 0),
-    listOf(30, 24, 20, 5, 5, 16, 0),
-    listOf(34, 26, 24, 2, 2, 10, 2),
-    listOf(44, 24, 20, 0, 2, 4, 6),
-    listOf(50, 18, 14, 0, 2, 4, 12),
-    listOf(54, 14, 12, 0, 1, 4, 15),
-    listOf(52, 16, 13, 0, 3, 4, 12),
-    listOf(40, 24, 15, 0, 12, 7, 2),
-    listOf(26, 24, 20, 0, 18, 12, 0),
-    listOf(16, 30, 25, 3, 18, 8, 0),
-    listOf(20, 30, 15, 18, 15, 2, 0),
+    listOf(24, 30, 6, 24, 14, 2, 0),
+    listOf(24, 30, 8, 18, 12, 8, 0),
+    listOf(30, 32, 12, 5, 5, 16, 0),
+    listOf(34, 36, 14, 2, 2, 10, 2),
+    listOf(44, 32, 12, 0, 2, 4, 6),
+    listOf(50, 23, 9, 0, 2, 4, 12),
+    listOf(54, 18, 8, 0, 1, 4, 15),
+    listOf(52, 21, 8, 0, 3, 4, 12),
+    listOf(40, 30, 9, 0, 12, 7, 2),
+    listOf(26, 32, 12, 0, 18, 12, 0),
+    listOf(16, 41, 14, 3, 18, 8, 0),
+    listOf(20, 36, 9, 18, 15, 2, 0),
 )
 
 enum class Visitor { Squirrel, Robin, BlueTit, Snail, Ladybird, Butterfly, Fireflies, Moth, Bat, Web }

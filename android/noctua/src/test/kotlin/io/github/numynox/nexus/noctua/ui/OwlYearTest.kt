@@ -36,8 +36,9 @@ class OwlYearTest {
 
     // The same table as owlYear.test.ts's ROLLS.
     private val rolls = listOf(
-        Roll("2026-11-29", Weather.Rain, null, null, false, false, null, "0.0492"),
-        Roll("2026-11-30", Weather.Rain, Visitor.Snail, Visitor.Snail, false, false, null, "0.0328"),
+        Roll("2026-11-29", Weather.Cloudy, null, null, false, false, null, "0.0492"),
+        Roll("2026-11-30", Weather.Cloudy, Visitor.Robin, Visitor.Bat, false, false, null, "0.0328"),
+        Roll("2026-12-01", Weather.Cloudy, Visitor.Squirrel, null, false, false, null, "0.0164"),
         Roll("2027-01-14", Weather.Cloudy, Visitor.BlueTit, null, true, false, null, "0.0000"),
         Roll("2027-04-26", Weather.Fog, Visitor.BlueTit, null, false, false, null, "0.6200"),
         Roll("2027-06-24", Weather.Clear, null, Visitor.Moth, false, false, null, "1.0000"),
@@ -59,6 +60,14 @@ class OwlYearTest {
     }
 
     private fun everyDay(from: Int, until: Int) = generateSequence(LocalDate.of(from, 1, 1)) { it.plusDays(1) }.takeWhile { it.year < until }
+
+    @Test
+    fun rainIsTheExceptionNotTheRule() {
+        val november = (2027 until 2047).flatMap { y -> (1..30).map { LocalDate.of(y, 11, it) } }
+        val rain = november.count { owlDay(it).weather == Weather.Rain }
+        // Even November, the wettest month, rains on fewer than one day in six.
+        assertTrue("$rain of ${november.size}", rain.toFloat() / november.size < 1f / 6f)
+    }
 
     @Test
     fun theWeatherFollowsTheSeasons() {

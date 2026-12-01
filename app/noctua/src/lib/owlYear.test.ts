@@ -12,8 +12,9 @@ test("mulberry32 gives the same numbers as the Android app's", () => {
 
 // The same table is pinned in the Android app's OwlYearTest: both clients roll the same day.
 const ROLLS: [number, number, number, string, string | null, string | null, boolean, boolean, string | null, string][] = [
-  [2026, 11, 29, "rain", null, null, false, false, null, "0.0492"],
-  [2026, 11, 30, "rain", "snail", "snail", false, false, null, "0.0328"],
+  [2026, 11, 29, "cloudy", null, null, false, false, null, "0.0492"],
+  [2026, 11, 30, "cloudy", "robin", "bat", false, false, null, "0.0328"],
+  [2026, 12, 1, "cloudy", "squirrel", null, false, false, null, "0.0164"],
   [2027, 1, 14, "cloudy", "bluetit", null, true, false, null, "0.0000"],
   [2027, 4, 26, "fog", "bluetit", null, false, false, null, "0.6200"],
   [2027, 6, 24, "clear", null, "moth", false, false, null, "1.0000"],
@@ -34,6 +35,18 @@ test("the rolls both clients agree on", () => {
       `${y}-${m}-${d}`,
     );
   }
+});
+
+test("rain is the exception, not the rule", () => {
+  let days = 0;
+  let rain = 0;
+  for (let y = 2027; y < 2047; y++)
+    for (let d = 1; d <= 30; d++) {
+      days++;
+      if (owlDay(y, 11, d).weather === "rain") rain++;
+    }
+  // Even November, the wettest month, rains on fewer than one day in six.
+  assert.ok(rain / days < 1 / 6, `${rain} of ${days}`);
 });
 
 test("the weather follows the seasons", () => {
