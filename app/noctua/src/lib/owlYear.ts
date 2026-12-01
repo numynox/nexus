@@ -26,20 +26,24 @@ export function mulberry32(seed: number): () => number {
 export type Weather = "clear" | "cloudy" | "rain" | "snow" | "fog" | "wind" | "storm";
 export const WEATHERS: Weather[] = ["clear", "cloudy", "rain", "snow", "fog", "wind", "storm"];
 
-/** How likely each weather is, by month (January first), in the order of WEATHERS. */
+/**
+ * How likely each weather is, by month (January first), in the order of
+ * WEATHERS. Rain is rarer than real days with a drop of rain: a rainy scene
+ * is a whole day of it, and it was too often (2026-12-01).
+ */
 const WEATHER_WEIGHTS: number[][] = [
-  [24, 26, 10, 24, 14, 2, 0],
-  [24, 24, 14, 18, 12, 8, 0],
-  [30, 24, 20, 5, 5, 16, 0],
-  [34, 26, 24, 2, 2, 10, 2],
-  [44, 24, 20, 0, 2, 4, 6],
-  [50, 18, 14, 0, 2, 4, 12],
-  [54, 14, 12, 0, 1, 4, 15],
-  [52, 16, 13, 0, 3, 4, 12],
-  [40, 24, 15, 0, 12, 7, 2],
-  [26, 24, 20, 0, 18, 12, 0],
-  [16, 30, 25, 3, 18, 8, 0],
-  [20, 30, 15, 18, 15, 2, 0],
+  [24, 30, 6, 24, 14, 2, 0],
+  [24, 30, 8, 18, 12, 8, 0],
+  [30, 32, 12, 5, 5, 16, 0],
+  [34, 36, 14, 2, 2, 10, 2],
+  [44, 32, 12, 0, 2, 4, 6],
+  [50, 23, 9, 0, 2, 4, 12],
+  [54, 18, 8, 0, 1, 4, 15],
+  [52, 21, 8, 0, 3, 4, 12],
+  [40, 30, 9, 0, 12, 7, 2],
+  [26, 32, 12, 0, 18, 12, 0],
+  [16, 41, 14, 3, 18, 8, 0],
+  [20, 36, 9, 18, 15, 2, 0],
 ];
 
 export type Visitor =
