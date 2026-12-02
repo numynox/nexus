@@ -1,10 +1,12 @@
 package io.github.numynox.nexus.abeona.ui.trip
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,6 +28,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.numynox.nexus.abeona.data.Alternative
+import io.github.numynox.nexus.abeona.data.Leg
 import io.github.numynox.nexus.abeona.data.Validity
 import io.github.numynox.nexus.abeona.domain.AlternativesReason
 import io.github.numynox.nexus.abeona.domain.changes
@@ -48,6 +52,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SwapHoriz
 import io.github.numynox.nexus.abeona.ui.AbeonaType
 import io.github.numynox.nexus.abeona.ui.bad
+import io.github.numynox.nexus.abeona.ui.burgundy
 import io.github.numynox.nexus.abeona.ui.muted
 import io.github.numynox.nexus.abeona.ui.well
 import io.github.numynox.nexus.abeona.ui.common.Banner
@@ -85,7 +90,11 @@ fun AlternativesSheet(
     onDismiss: () -> Unit,
     /** Follow this connection from now on; null where nothing can be taken (the screenshot of the list alone). */
     onTake: ((Alternative) -> Unit)? = null,
+    /** The trip as followed, drawn muted under the previewed connection so the detour shows. */
+    context: List<Leg> = emptyList(),
 ) {
+    // The connection on the map: the first until another is tapped.
+    var previewed by remember { mutableIntStateOf(0) }
     // A connection the ticket may not cover waits here for the traveller's yes.
     var confirming by remember { mutableStateOf<Alternative?>(null) }
     confirming?.let { alternative ->
@@ -123,6 +132,11 @@ fun AlternativesSheet(
                 }
             }
             val list = state?.result?.alternatives
+            list?.getOrNull(previewed)?.takeIf { it.legs.isNotEmpty() }?.let { preview ->
+                item(key = "map") {
+                    TripMap(preview.legs, Modifier.fillMaxWidth().height(168.dp), context = context, expandable = false)
+                }
+            }
             if (list != null && list.isEmpty()) {
                 item(key = "none") {
                     Text(
@@ -132,9 +146,11 @@ fun AlternativesSheet(
                     )
                 }
             }
-            itemsIndexed(list.orEmpty(), key = { i, _ -> "alt-$i" }) { _, alternative ->
+            itemsIndexed(list.orEmpty(), key = { i, _ -> "alt-$i" }) { i, alternative ->
                 AlternativeRow(
                     alternative,
+                    shown = i == previewed,
+                    onShow = { previewed = i },
                     onTake = onTake?.let { take -> { if (alternative.validity == Validity.Valid) take(alternative) else confirming = alternative } },
                 )
             }
@@ -198,7 +214,7 @@ internal fun TakeAnywayDialog(alternative: Alternative, onConfirm: () -> Unit, o
  * lines, where it leaves from, and whether the ticket covers it.
  */
 @Composable
-private fun AlternativeRow(alternative: Alternative, onTake: (() -> Unit)? = null) {
+private fun AlternativeRow(alternative: Alternative, shown: Boolean = false, onShow: () -> Unit = {}, onTake: (() -> Unit)? = null) {
     val legs = alternative.legs
     val first = legs.firstOrNull { !it.isWalk } ?: legs.firstOrNull() ?: return
     val last = legs.lastOrNull { !it.isWalk } ?: legs.last()
@@ -207,10 +223,13 @@ private fun AlternativeRow(alternative: Alternative, onTake: (() -> Unit)? = nul
         val b = legs.last().to.plannedAt
         if (a != null && b != null) Duration.between(a, b).toMinutes() else null
     }
+    // A tap shows the connection on the map above; the one shown is outlined in burgundy.
     Surface(
+        onClick = onShow,
         color = well.container,
         contentColor = well.content,
         shape = RoundedCornerShape(16.dp),
+        border = if (shown) BorderStroke(2.dp, burgundy.container) else null,
         modifier = Modifier.fillMaxWidth().alpha(if (alternative.validity == Validity.Invalid) 0.7f else 1f),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

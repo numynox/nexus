@@ -89,6 +89,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.numynox.nexus.abeona.data.Approach
+import io.github.numynox.nexus.abeona.data.ApproachResponse
 import io.github.numynox.nexus.abeona.data.Leg
 import io.github.numynox.nexus.abeona.data.LegMode
 import io.github.numynox.nexus.abeona.data.StopTime
@@ -96,6 +97,10 @@ import io.github.numynox.nexus.abeona.data.Stopover
 import io.github.numynox.nexus.abeona.data.Trip
 import io.github.numynox.nexus.abeona.data.toInstantOrNull
 import io.github.numynox.nexus.abeona.domain.AlternativesReason
+import io.github.numynox.nexus.abeona.domain.ApproachRun
+import io.github.numynox.nexus.abeona.domain.MapMarkerInput
+import io.github.numynox.nexus.abeona.domain.MapMoment
+import io.github.numynox.nexus.abeona.domain.MarkerKind
 import io.github.numynox.nexus.abeona.domain.Confidence
 import io.github.numynox.nexus.abeona.domain.Position
 import io.github.numynox.nexus.abeona.domain.RideProgress
@@ -152,7 +157,6 @@ import io.github.numynox.nexus.abeona.ui.scene.BarJourney
 import io.github.numynox.nexus.abeona.ui.scene.BarRide
 import io.github.numynox.nexus.abeona.ui.scene.BarState
 import io.github.numynox.nexus.abeona.ui.scene.TrainKind
-import io.github.numynox.nexus.abeona.ui.trip.MapMarker
 import io.github.numynox.nexus.abeona.ui.trip.TripMap
 import io.github.numynox.nexus.abeona.ui.watch
 import io.github.numynox.nexus.abeona.ui.well
@@ -174,7 +178,8 @@ data class LiveView(
     /** The next change from here: after the ride on board, or the one being made. */
     val change: Transfer?,
     val evidence: List<Evidence>,
-    val marker: MapMarker?,
+    /** Where the traveller is: the train's Wi-Fi, the phone's fix, or where the timetable puts the train (tripmap's marker). */
+    val marker: MapMarkerInput?,
     val onboard: OnboardStatus?,
     val reason: AlternativesReason?,
 )
@@ -193,6 +198,8 @@ fun liveView(
     onboard: OnboardStatus?,
     fix: Position?,
     reason: AlternativesReason?,
+    /** When [fix] was taken: the map fades a position over two minutes old. */
+    fixAt: Instant? = null,
 ): LiveView {
     val leg = day.legIndex?.let { trip.legs.getOrNull(it) }
     val progress = leg?.let { rideProgress(it, now) }
@@ -201,9 +208,9 @@ fun liveView(
     }
     val portal = onboard?.takeIf { day.source == TravelDaySource.Onboard }
     val marker = when {
-        portal?.lat != null && portal.lon != null -> MapMarker(portal.lat, portal.lon, EvidenceKind.Wifi)
-        fix != null -> MapMarker(fix.lat, fix.lon, EvidenceKind.Location)
-        day.kind == TravelDayKind.OnBoard -> progress?.estimate?.let { MapMarker(it.lat, it.lon, EvidenceKind.Timetable) }
+        portal?.lat != null && portal.lon != null -> MapMarkerInput(portal.lat, portal.lon, MarkerKind.Wifi, at = portal.at)
+        fix != null -> MapMarkerInput(fix.lat, fix.lon, MarkerKind.Location, fix.accuracyMetres, fixAt)
+        day.kind == TravelDayKind.OnBoard -> progress?.estimate?.let { MapMarkerInput(it.lat, it.lon, MarkerKind.Timetable) }
         else -> null
     }
     return LiveView(trip, day, now, stationMinutes, leg, progress, change, evidence, marker, onboard, reason)
@@ -225,6 +232,8 @@ fun LiveDashboard(
     approach: Approach? = null,
     lifted: Boolean = false,
     onBackToPlan: (() -> Unit)? = null,
+    /** The train to catch on its way here, for the map. */
+    approachRun: ApproachRun? = null,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LiveCard(
@@ -236,23 +245,36 @@ fun LiveDashboard(
             lifted = lifted,
             onBackToPlan = onBackToPlan,
         )
-        if (showMap) LiveMap(view)
+        if (showMap) LiveMap(view, approach = approachRun)
     }
 }
 
+/** The travel day's state as the map draws it (tripmap.ts MapMoment). */
+fun TravelDayKind.mapMoment(): MapMoment = when (this) {
+    TravelDayKind.BeforeLeaving -> MapMoment.BeforeLeaving
+    TravelDayKind.AtStation -> MapMoment.AtStation
+    TravelDayKind.OnBoard -> MapMoment.OnBoard
+    TravelDayKind.Changing -> MapMoment.Changing
+    TravelDayKind.Arrived -> MapMoment.Arrived
+}
+
 /**
- * The map under the live card, with the traveller on it. Nothing once
- * arrived. [fill]: the whole space given (the trip screen's right pane on a
- * wide screen), else 240 high.
+ * The map under the live card, with the traveller on it and, while waiting
+ * for it, the train on its way here ([approach]). Nothing once arrived.
+ * [fill]: the whole space given (the trip screen's right pane on a wide
+ * screen), else 240 high.
  */
 @Composable
-fun LiveMap(view: LiveView, modifier: Modifier = Modifier, fill: Boolean = false) {
+fun LiveMap(view: LiveView, modifier: Modifier = Modifier, fill: Boolean = false, approach: ApproachRun? = null) {
     if (view.day.kind == TravelDayKind.Arrived) return
     TripMap(
         view.trip.legs,
         if (fill) modifier.fillMaxSize() else modifier.fillMaxWidth().height(240.dp),
+        moment = view.day.kind.mapMoment(),
+        legIndex = view.day.legIndex,
+        now = view.now,
         marker = view.marker,
-        focus = view.leg?.takeIf { view.day.kind == TravelDayKind.OnBoard },
+        approach = approach,
     )
 }
 
@@ -303,18 +325,20 @@ internal fun approachText(a: Approach): String =
     "${if (a.state == "at") "Train is at" else "Train left"} ${a.stop} · ${a.stopsAway} ${if (a.stopsAway == 1) "stop" else "stops"} away"
 
 /**
- * While waiting for the train to catch (at the station or changing): where it
- * is on its way here, asked every minute through [fetch]. Null otherwise, and
- * whenever it is not known.
+ * Before boarding the train to catch (before leaving, at the station,
+ * changing): where it is on its way here, asked every minute through
+ * [fetch]. Null otherwise, and whenever it is not known. The card says where
+ * it is only once waiting ([forCard]); the map shows it coming from before
+ * leaving.
  */
 @Composable
-fun rememberApproach(leg: Leg?, day: TravelDay?, fetch: suspend (Leg) -> Approach?): Approach? {
+fun rememberApproach(leg: Leg?, day: TravelDay?, fetch: suspend (Leg) -> ApproachResponse?): ApproachResponse? {
     val waiting = leg?.takeIf {
         day != null && !day.missedChange && !day.cancelled && !it.cancelled && it.tripRef != null &&
-            (day.kind == TravelDayKind.AtStation || day.kind == TravelDayKind.Changing)
+            (day.kind == TravelDayKind.BeforeLeaving || day.kind == TravelDayKind.AtStation || day.kind == TravelDayKind.Changing)
     }
     val key = waiting?.let { "${it.tripRef}|${it.from.id ?: it.from.name}" }
-    var approach by remember(key) { mutableStateOf<Approach?>(null) }
+    var approach by remember(key) { mutableStateOf<ApproachResponse?>(null) }
     val current by rememberUpdatedState(waiting)
     val load by rememberUpdatedState(fetch)
     LaunchedEffect(key) {
@@ -334,6 +358,10 @@ fun rememberApproach(leg: Leg?, day: TravelDay?, fetch: suspend (Leg) -> Approac
     }
     return approach
 }
+
+/** What the live card says of the train coming: only while waiting for it, at the station or changing. */
+fun ApproachResponse?.forCard(day: TravelDay?): Approach? =
+    this?.approach?.takeIf { day?.kind == TravelDayKind.AtStation || day?.kind == TravelDayKind.Changing }
 
 /** The train a ride is drawn as in the scene. */
 internal fun sceneTrain(leg: Leg?): TrainKind =

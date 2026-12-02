@@ -156,8 +156,16 @@ data class Approach(
     @SerialName("stops_away") val stopsAway: Int,
 )
 
+/**
+ * What abeona-transit's approach action answers: where the train to catch is
+ * ([approach]), and the stretch of its run the map places it on ([run], absent
+ * from older deployments).
+ */
 @Serializable
-data class ApproachResponse(val approach: Approach? = null)
+data class ApproachResponse(
+    val approach: Approach? = null,
+    val run: io.github.numynox.nexus.abeona.domain.ApproachRun? = null,
+)
 
 /** [legs] is index-aligned with the saved legs; null means no update for that one. */
 @Serializable

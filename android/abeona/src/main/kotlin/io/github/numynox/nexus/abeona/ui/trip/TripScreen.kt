@@ -81,7 +81,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.numynox.nexus.abeona.data.Approach
+import io.github.numynox.nexus.abeona.data.ApproachResponse
 import io.github.numynox.nexus.abeona.data.Leg
 import io.github.numynox.nexus.abeona.data.Trip
 import io.github.numynox.nexus.abeona.data.TripSummary
@@ -107,6 +107,7 @@ import io.github.numynox.nexus.abeona.live.LiveCompanion
 import io.github.numynox.nexus.abeona.live.evidence
 import io.github.numynox.nexus.abeona.ui.live.LiveMap
 import io.github.numynox.nexus.abeona.ui.live.LiveCard
+import io.github.numynox.nexus.abeona.ui.live.forCard
 import io.github.numynox.nexus.abeona.ui.live.rememberApproach
 import io.github.numynox.nexus.abeona.ui.live.LiveStatus
 import io.github.numynox.nexus.abeona.ui.live.liveView
@@ -384,6 +385,7 @@ fun TripScreen(app: AppViewModel, tripId: String, navigator: Navigator) {
                                     LiveSignals.onboardFor(trip, now, onboard),
                                     signals.position,
                                     reason,
+                                    fixAt = fix?.at,
                                 ),
                                 searchable = searchable,
                             )
@@ -456,6 +458,7 @@ fun TripScreen(app: AppViewModel, tripId: String, navigator: Navigator) {
                     scope.launch { snackbar.showSnackbar("Following the ${first?.label ?: "new connection"} from now on") }
                 }
             },
+            context = trip?.legs.orEmpty(),
         )
     }
 
@@ -473,6 +476,7 @@ fun TripScreen(app: AppViewModel, tripId: String, navigator: Navigator) {
                     scope.launch { snackbar.showSnackbar("Following the ${first?.label ?: "new connection"} instead") }
                 }
             },
+            context = (detail as? Loadable.Ready)?.value?.trip?.followed?.legs.orEmpty(),
         )
     }
 
@@ -589,7 +593,7 @@ private fun TripContent(
     /** The ticket: show it, or pick one to add. */
     onTicket: () -> Unit,
     /** Where the train to catch is on its way to the boarding stop (AbeonaRepository.approach). */
-    fetchApproach: suspend (Leg) -> Approach? = { null },
+    fetchApproach: suspend (Leg) -> ApproachResponse? = { null },
     /** What the trip added up to, once arrived: the postcard's figures. */
     summary: TripSummary? = null,
 ) {
@@ -614,15 +618,17 @@ private fun TripContent(
     // the whole height, and stays put while the rest scrolls on the left.
     val twoPane = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val liveMap = live != null && live.day.kind != TravelDayKind.Arrived
+    // The train to catch on its way here: its stop on the card, its place on the map.
+    val approach = rememberApproach(live?.view?.leg, live?.day, fetchApproach)
     if (twoPane) {
         Row(Modifier.fillMaxSize()) {
-            TripList(detail, live, journey, changes, droppedIdx, dropped, connectionBroken, arrivalDelay, twoPane = true, askLocation, onAllowLocation, onDismissLocation, onUseLocation, onAlternatives, afterRide, companion, liveUpdatesOff, onLiveUpdatesSettings, onFollowPlan, onDroppedAlternatives, onTicket, fetchApproach, summary, Modifier.weight(1f))
+            TripList(detail, live, journey, changes, droppedIdx, dropped, connectionBroken, arrivalDelay, twoPane = true, askLocation, onAllowLocation, onDismissLocation, onUseLocation, onAlternatives, afterRide, companion, liveUpdatesOff, onLiveUpdatesSettings, onFollowPlan, onDroppedAlternatives, onTicket, approach, summary, Modifier.weight(1f))
             Box(Modifier.weight(1f).fillMaxHeight().padding(end = 16.dp, bottom = 16.dp)) {
-                if (liveMap && live != null) LiveMap(live.view, fill = true) else TripMap(journey.legs, Modifier.fillMaxSize())
+                if (liveMap && live != null) LiveMap(live.view, fill = true, approach = approach?.run) else TripMap(journey.legs, Modifier.fillMaxSize())
             }
         }
     } else {
-        TripList(detail, live, journey, changes, droppedIdx, dropped, connectionBroken, arrivalDelay, twoPane = false, askLocation, onAllowLocation, onDismissLocation, onUseLocation, onAlternatives, afterRide, companion, liveUpdatesOff, onLiveUpdatesSettings, onFollowPlan, onDroppedAlternatives, onTicket, fetchApproach, summary, Modifier.fillMaxSize())
+        TripList(detail, live, journey, changes, droppedIdx, dropped, connectionBroken, arrivalDelay, twoPane = false, askLocation, onAllowLocation, onDismissLocation, onUseLocation, onAlternatives, afterRide, companion, liveUpdatesOff, onLiveUpdatesSettings, onFollowPlan, onDroppedAlternatives, onTicket, approach, summary, Modifier.fillMaxSize())
     }
 }
 
@@ -650,7 +656,7 @@ private fun TripList(
     onFollowPlan: () -> Unit,
     onDroppedAlternatives: () -> Unit,
     onTicket: () -> Unit,
-    fetchApproach: suspend (Leg) -> Approach?,
+    approach: ApproachResponse?,
     summary: TripSummary?,
     modifier: Modifier,
 ) {
@@ -698,7 +704,7 @@ private fun TripList(
             item(key = "travel-day") {
                 LiveCard(
                     live.view,
-                    approach = rememberApproach(live.view.leg, live.day, fetchApproach),
+                    approach = approach.forCard(live.day),
                     status = liveStatus(detail),
                     onAlternatives = onAlternatives,
                     onUseLocation = onUseLocation,
@@ -711,7 +717,7 @@ private fun TripList(
             item(key = "notices") { notices() }
         }
         live?.let { l ->
-            if (!twoPane) item(key = "live-map") { LiveMap(l.view) }
+            if (!twoPane) item(key = "live-map") { LiveMap(l.view, approach = approach?.run) }
             if (askLocation && l.day.kind != TravelDayKind.Arrived) {
                 item(key = "location") { LocationPrompt(onAllow = onAllowLocation, onDismiss = onDismissLocation) }
             }
