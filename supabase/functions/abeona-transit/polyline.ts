@@ -71,3 +71,29 @@ export function simplify(points: [number, number][], tolerance = 0.0004): [numbe
   const round = (v: number) => Math.round(v * 1e5) / 1e5;
   return points.filter((_, i) => keep[i]).map(([x, y]) => [round(x), round(y)]);
 }
+
+function nearest(points: [number, number][], p: [number, number], from = 0): number {
+  let best = from;
+  let bestDistance = Infinity;
+  for (let i = from; i < points.length; i++) {
+    const d = Math.hypot(points[i][0] - p[0], points[i][1] - p[1]);
+    if (d < bestDistance) {
+      bestDistance = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/**
+ * The part of [points] between the points nearest [a] and [b], in that
+ * order, with a and b themselves as its ends. Null when b comes before a on
+ * the line (a loop the nearest points cannot tell apart).
+ */
+export function cutBetween(points: [number, number][], a: [number, number], b: [number, number]): [number, number][] | null {
+  if (points.length < 2) return null;
+  const i = nearest(points, a);
+  const j = nearest(points, b, i);
+  if (j <= i) return null;
+  return [a, ...points.slice(i + 1, j), b];
+}

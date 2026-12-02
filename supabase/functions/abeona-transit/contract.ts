@@ -163,7 +163,11 @@ export type Request =
     legs?: { trip_ref: string | null; from_id: string | null; to_id: string | null; from_name: string; to_name: string }[];
   }
   | {
-    /** Where the train to catch is on its way to the boarding stop: `{ approach: Approach | null }`. */
+    /**
+     * Where the train to catch is on its way to the boarding stop:
+     * `{ approach: Approach | null, run: ApproachRun | null }` (approach.ts).
+     * `run` is newer: older deployments answer without it.
+     */
     action: "approach";
     trip_ref: string;
     from_id?: string | null;
