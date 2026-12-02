@@ -49,3 +49,12 @@ to revoke), or a token per link, looked up server-side.
   indexed lookup; there is no rate limit beyond Supabase's own.
 - Expired rows are removed by the nightly maintenance after a week
   (`prune_abeona_share_links`).
+
+## Addendum: the status page's map (2026-12-02)
+The status page draws the trip on a map
+(`2026-12-02-abeona-map-on-the-travel-day.md`). For that, a token now also
+exposes the stops' coordinates, each ride's intermediate stops with their
+times, and the route line. That is the same route the times already gave
+away, drawn rather than listed. The title, travellers, ticket and household
+stay hidden, and the viewer's map has no live position: it places the
+traveller by the timetable.

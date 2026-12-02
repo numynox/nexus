@@ -127,6 +127,16 @@ it is tappable.
 
 The maps follow the theme: in a dark one the basemap is dark too, lifted so roads, water and names stay readable (`decisions/2026-11-15-abeona-dark-map.md`). The route is burgundy, stations ink, a ride that does not run `bad`.
 
+On the travel day the map speaks the journey bar's language (`decisions/2026-12-02-abeona-map-on-the-travel-day.md`):
+
+- **Lines.** Burgundy behind the traveller, faded burgundy ahead on the current ride, muted for the rides after it, `bad` for one that does not run. A walk is dashed `outline`. The train to catch on its way here is muted and dashed. A ride without a route of its own is dashed too.
+- **Stations.** White with an ink ring, the destination filled ink, passed stops muted. The stop that matters now (next, get off, board) is larger with a burgundy ring and a burgundy label.
+- **Labels.** The small map names only the stops that matter now; full screen names the big stops always and every stop from zoom 10.
+- **The traveller.** A burgundy dot with a white rim and halo, an arrow for the heading along the route, the fix's accuracy as a faint circle. It fades after 2 minutes without news and is hollow when only the timetable places it.
+- **The train to catch.** A muted ring badge with the train glyph, placed by timetable and distance.
+- **Framing.** The small map frames the moment. Before leaving and at the station it shows the station, the train and the traveller. On board, here and the next stop, plus the stop to get off at within 30 minutes. While changing, both stations and the train. Otherwise the whole trip.
+- **Full screen.** Now / This ride / Whole trip as a `Segmented` row at the top right. The map follows until panned, then "Back to now" (or "Recentre") brings it back. A tapped stop opens a sheet with its time, name, "Next stop" / "n stops" / "Passed", and its `PlatformBox`.
+
 Shapes: card 24, inset 16, line chip and platform box 8 (squared, like a
 board), status chip and buttons fully round. No shadows on Android; one soft
 shadow for cards on the web.
@@ -407,7 +417,7 @@ Bottom navigation: Trips, Plan, Year, Settings (icons with labels).
 | **Trip, live** | Top bar: title = "A → B", ticket, refresh, ⋮. `LiveCard` (§8). Map. Then the ticket and the rest, without the timeline (the card is the journey). The screen stays on at the station and while changing. |
 | **Trip, not live** | Header: day, departure → arrival as `time`, facts line. `Banner`s. Timeline as `StopRow`s on one continuous rail: a ride is its first and last stop with the line chip between, stops folded behind "n stops"; a change is one row (chip, platforms). Ticket card (fare, class, price, travellers as `Fact`s; "Show ticket"). After the ride: compensation, the postcard (§8), what happened. Ride rows show the seat when known. |
 | **Trip, tray-table mode** | When the window is at least 600 dp wide (tablets, foldables) or a phone lies in landscape (height under 480): two panes. Left the header, the live card or the timeline and everything else; right the map, the full height, standing still while the left scrolls. For a phone on the tray table or mounted on a wheelchair. |
-| **Alternatives** | Sheet. Each connection: departure → arrival, 🕓, ⇄ n, line chips, validity chip (`ok` / `watch` / `bad`). The hint once, under the list. |
+| **Alternatives** | Sheet. A small still map of the connection shown, the trip as followed muted beneath it. Each connection: departure → arrival, 🕓, ⇄ n, line chips, validity chip (`ok` / `watch` / `bad`); a tap shows it on the map, the one shown outlined in burgundy. The hint once, under the list. |
 | **Ticket** | White, full brightness. The ticket. Cards the ticket needs as tabs. DB Navigator in the top bar. The rides' seats. In landscape the code large on the left, the details on the right. |
 | **Plan (Search)** | From, to (with swap), when, one primary button. "Add from a ticket or share" as a quiet row. Results: one card per connection in the row grid: departure → arrival `title`, facts line, chips; earlier / later at the ends. |
 | **Save sheet** | Route and times, ticket fields as compact rows, travellers and BahnCards, attach ticket, Save. |
@@ -416,6 +426,6 @@ Bottom navigation: Trips, Plan, Year, Settings (icons with labels).
 | **Claims** | Rows: trip, amount, status chip, deadline `Fact`. |
 | **BahnCards** | Cards as rows: name, class, valid-to, deadline chip. Sheet to edit. |
 | **Settings** | Groups in the order of the moments: Before the trip (time to the station, reminder), On the day (companion, location, alerts, get off reminder), Afterwards (claims reminder), Household (members, BahnCards), App (theme, update, account). One line per setting: name, value or switch; the explanation behind an info tap only where it is not obvious. |
-| **Status page** (web, shared link) | Scene header, who and where, arrival `time`, the rail. No navigation. |
+| **Status page** (web, shared link) | Scene header, who and where, arrival `time`, the map (the ride split where the timetable places the traveller; no fix), the rail. No navigation. |
 | **Widget** | The day ("Today", "Tomorrow", "Sun 22 Nov"), or the countdown while the companion runs and refreshes it; departure `time` + platform, title, ⚑ arrival ⇄ n. |
 | **Notification** | On board: the train, when it arrives, the platform and the time as the title; then where to change, the next train and the change (its state only when not safe), the next stop, and last the stops left, the speed and how fresh (`decisions/2026-11-20-abeona-notification-names-the-train.md`); on Android 16+ the journey as a bar with the title, one line and the header (§8). Actions Ticket, Alternatives when broken, Stop. The accent colour is burgundy. |
