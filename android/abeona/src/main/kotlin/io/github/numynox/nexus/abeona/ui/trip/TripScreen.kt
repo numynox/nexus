@@ -690,7 +690,8 @@ private fun TripList(
         val anyNotice = binding || following || (!over && dropped != null)
         // While the trip is live, everything live is in the one card, the notices as its rows ("Any train",
         // the ride that does not run, "re-planned", "Back to the plan"); above it only what does not change.
-        item(key = "header") { TripHeader(trip, live = live != null) }
+        // The journey as followed: a connection taken instead replaces the times of the rides that do not run.
+        item(key = "header") { TripHeader(journey, live = live != null) }
         if (live != null) {
             item(key = "travel-day") {
                 LiveCard(
@@ -777,7 +778,10 @@ private fun LocationPrompt(onAllow: () -> Unit, onDismiss: () -> Unit) {
 @Composable
 private fun JourneyFacts(trip: Trip) {
     val rides = trip.legs.count { !it.isWalk }
-    Fact(Icons.Rounded.Schedule, "Duration", TripFormat.shortDuration(Duration.between(trip.departureAt, trip.arrivalAt).toMinutes()))
+    // From the rides, so a connection followed instead counts with its own times.
+    val from = trip.legs.firstOrNull()?.from?.plannedAt ?: trip.departureAt
+    val to = trip.legs.lastOrNull()?.to?.plannedAt ?: trip.arrivalAt
+    Fact(Icons.Rounded.Schedule, "Duration", TripFormat.shortDuration(Duration.between(from, to).toMinutes()))
     Fact(Icons.Rounded.SwapHoriz, "Changes", "${(rides - 1).coerceAtLeast(0)}")
 }
 
