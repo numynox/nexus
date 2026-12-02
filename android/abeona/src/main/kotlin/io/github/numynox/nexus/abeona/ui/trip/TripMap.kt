@@ -581,10 +581,11 @@ private fun RouteMap(
     Box(modifier) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
         loaded?.let { map ->
-            // Read with the tick, so the overlay follows each camera move.
-            val zoom = cameraTick.let { map.cameraPosition.zoom }
-            fun place(lat: Double, lon: Double): PointF = map.projection.toScreenLocation(LatLng(lat, lon))
-            MapOverlay(scene, full, zoom, ::place)
+            // Read with the tick, and handed over as the camera itself: the overlay's
+            // inputs then change with every pan, not only with the zoom, so Compose
+            // places it again instead of skipping it.
+            val camera = cameraTick.let { map.cameraPosition }
+            MapOverlay(scene, full, camera) { lat, lon -> map.projection.toScreenLocation(LatLng(lat, lon)) }
         }
     }
 }
@@ -595,8 +596,9 @@ private fun RouteMap(
  * app's type, so the map needs no font server.
  */
 @Composable
-private fun MapOverlay(scene: MapScene, full: Boolean, zoom: Double, place: (Double, Double) -> PointF) {
+private fun MapOverlay(scene: MapScene, full: Boolean, camera: CameraPosition, place: (Double, Double) -> PointF) {
     val density = LocalDensity.current
+    val zoom = camera.zoom
     Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
         scene.stops.forEach { stop ->
             val big = stop.role != StopRole.Stop
