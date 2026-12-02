@@ -9,6 +9,21 @@ export interface SharedStop {
   current: string | null;
   planned_platform: string | null;
   platform: string | null;
+  /** For the status page's map; absent before 2026-12-02's abeona_shared_trip(). */
+  lat?: number | null;
+  lon?: number | null;
+}
+
+/** A stop a ride passes, as the status page's map needs it. */
+export interface SharedStopover {
+  name: string;
+  lat: number | null;
+  lon: number | null;
+  planned_arrival: string | null;
+  arrival: string | null;
+  planned_departure: string | null;
+  departure: string | null;
+  cancelled: boolean;
 }
 
 export interface SharedLeg {
@@ -19,6 +34,9 @@ export interface SharedLeg {
   headsign: string | null;
   from: SharedStop;
   to: SharedStop;
+  stopovers?: SharedStopover[];
+  /** [[lon, lat], …]; null without a route. */
+  polyline?: [number, number][] | null;
   cancelled: boolean;
   realtime: boolean;
   final: boolean;
@@ -160,6 +178,9 @@ export interface StatusLeg {
   product: string | null;
   from: SharedStop;
   to: SharedStop;
+  /** For the map: the stops it passes and its line. */
+  stopovers: SharedStopover[];
+  polyline: [number, number][] | null;
   cancelled: boolean;
   delay_minutes: number;
 }
@@ -188,6 +209,8 @@ function statusLeg(leg: SharedLeg): StatusLeg {
     product: leg.product,
     from: leg.from,
     to: leg.to,
+    stopovers: leg.stopovers ?? [],
+    polyline: leg.polyline ?? null,
     cancelled: leg.cancelled,
     delay_minutes: delayOf(leg.to),
   };

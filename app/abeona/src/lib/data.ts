@@ -205,6 +205,9 @@ export interface SharedStatusLeg {
   product: string | null;
   from: SharedStatusStop;
   to: SharedStatusStop;
+  /** For the map; absent from older deployments of abeona-public. */
+  stopovers?: Stopover[];
+  polyline?: [number, number][] | null;
   cancelled: boolean;
   delay_minutes: number;
 }
@@ -215,6 +218,8 @@ export interface SharedStatusStop {
   current: string | null;
   planned_platform: string | null;
   platform: string | null;
+  lat?: number | null;
+  lon?: number | null;
 }
 
 export interface SaveTripInput {

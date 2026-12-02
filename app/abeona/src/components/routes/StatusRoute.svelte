@@ -11,6 +11,10 @@
   import ShiftedTime from "../common/ShiftedTime.svelte";
   import StatusChip from "../common/StatusChip.svelte";
   import StopRow from "../common/StopRow.svelte";
+  import TripMap from "../trip/TripMap.svelte";
+  import { rideProgress } from "../../lib/progress";
+  import type { Leg } from "../../lib/transit";
+  import type { MapMarkerInput, MapMoment } from "../../lib/tripmap";
 
   // The status a share link opens (decisions/2026-11-04-abeona-share-links.md):
   // read-only, no session, no app chrome. Asked again every minute while open.
@@ -36,6 +40,52 @@
 
   /** A shared ride as the line chip reads it; the link does not say more than its name. */
   const chip = (leg: SharedStatusLeg) => ({ mode: "train" as const, line_name: leg.line_name, product: leg.product, cancelled: leg.cancelled });
+  /** The clock the map's train moves by, between the minute's loads. */
+  let now = $state(Date.now());
+
+  /** A shared ride as the map reads it: its stops, places, times and line; nothing else is shared. */
+  function mapLeg(leg: SharedStatusLeg): Leg {
+    const stop = (s: SharedStatusLeg["from"]) => ({ id: null, ...s, lat: s.lat ?? null, lon: s.lon ?? null, cancelled: leg.cancelled });
+    return {
+      mode: "train",
+      product: leg.product,
+      line_name: leg.line_name,
+      trip_ref: null,
+      headsign: null,
+      operator: null,
+      from: stop(leg.from),
+      to: stop(leg.to),
+      stopovers: (leg.stopovers ?? []).map((s) => ({ ...s, id: null })),
+      polyline: leg.polyline ?? null,
+      cancelled: leg.cancelled,
+      realtime: false,
+    };
+  }
+  const mapLegs = $derived(status ? status.legs.map(mapLeg) : []);
+  /** The map only once the link says where the stops are (abeona-public from 2026-12-02). */
+  const mappable = $derived(mapLegs.some((l) => typeof l.from.lat === "number" && typeof l.to.lat === "number"));
+  /** Where the traveller is in the trip, for the map: what they wait for or ride, as the trip page frames it. */
+  const currentIndex = $derived(
+    status?.current ? status.legs.findIndex((l) => l.from.name === status!.current!.from.name && l.from.planned === status!.current!.from.planned) : -1,
+  );
+  const mapMoment = $derived<MapMoment>(
+    !status || currentIndex < 0
+      ? "overview"
+      : status.state === "on_board"
+        ? "on_board"
+        : status.state === "changing"
+          ? "changing"
+          : status.state === "arrived"
+            ? "arrived"
+            : "overview",
+  );
+  /** The link has no device behind it: the traveller is where the timetable puts the train. */
+  const mapMarker = $derived.by((): MapMarkerInput | null => {
+    if (mapMoment !== "on_board") return null;
+    const estimate = rideProgress(mapLegs[currentIndex], now)?.estimate;
+    return estimate ? { ...estimate, kind: "timetable" } : null;
+  });
+
   /** The ride the scene draws: the current one, else the last. */
   const ride = $derived(status ? (status.current ?? status.legs[status.legs.length - 1] ?? null) : null);
 
@@ -56,7 +106,11 @@
     const timer = setInterval(() => {
       if (document.visibilityState === "visible" && status && status.state !== "arrived") void load(token);
     }, 60_000);
-    return () => clearInterval(timer);
+    const clock = setInterval(() => (now = Date.now()), 15_000);
+    return () => {
+      clearInterval(timer);
+      clearInterval(clock);
+    };
   });
 </script>
 
@@ -98,6 +152,16 @@
         {/if}
       </div>
     </section>
+
+    {#if mappable}
+      <TripMap
+        legs={mapLegs}
+        moment={mapMoment}
+        legIndex={mapMoment === "overview" || mapMoment === "arrived" ? null : currentIndex}
+        {now}
+        marker={mapMarker}
+      />
+    {/if}
 
     {@const state = status.state}
     {@const current = status.current}
