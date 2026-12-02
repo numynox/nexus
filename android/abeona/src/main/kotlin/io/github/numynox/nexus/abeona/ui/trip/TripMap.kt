@@ -350,10 +350,14 @@ fun TripMap(
                     .fillMaxSize()
                     .clickable(onClickLabel = "Open the map full screen") { fullScreen = true },
             )
+            // A Surface takes every touch on it, so the button opens the map itself;
+            // without onClick a tap on it went nowhere. The map behind already says
+            // "Open the map full screen" to a screen reader, so the button says nothing.
             Surface(
+                onClick = { fullScreen = true },
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(36.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(36.dp).clearAndSetSemantics { },
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.OpenInFull, contentDescription = null, modifier = Modifier.size(18.dp))
