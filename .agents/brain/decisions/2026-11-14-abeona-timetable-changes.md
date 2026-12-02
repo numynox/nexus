@@ -90,3 +90,15 @@ would be busywork.
   "Train binding lifted.", and the trains followed instead. Never a reason
   (Abeona cannot know why a train is missing). The binding banner is not
   repeated beside the dropped card.
+
+## Addendum: the header follows, and choosing again (2026-12-02)
+- Once a connection is followed instead of a dropped ride, the trip header's
+  times and facts are the followed journey's (as the timeline's already
+  were). Android struck the arrival through because it read the booked,
+  cancelled ride; the web already showed the followed one.
+- Before the travel day the dropped ride can be chosen again: "Choose another
+  train" on the "Adjusted" banner and, in place of "Back to the plan" (the
+  plan does not run while its ride is dropped), on the "You follow another
+  connection" banner. It opens the same search as "Find another connection"
+  and replaces the dropped ride and everything after it, whatever was
+  followed before. On the travel day the live alternatives (⋮) do this.

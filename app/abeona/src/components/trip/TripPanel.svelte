@@ -192,12 +192,12 @@
   });
   const anyNotice = $derived(!!trip && !arrived && (bindingLifted || !!dropped || (following && !!trip.replacement_legs) || (liveCard && !!refreshError)));
   /**
-   * Before the travel day, with a dropped ride and nothing followed instead:
-   * connections from where it would have left, from the arrival of the ride
-   * before it (else its own departure).
+   * Before the travel day, with a dropped ride: connections from where it
+   * would have left, from the arrival of the ride before it (else its own
+   * departure). Also once a connection is followed instead, to choose again.
    */
   const droppedOrigin = $derived.by((): AlternativesOrigin | null => {
-    if (!trip || !dropped || day || following || arrived) return null;
+    if (!trip || !dropped || day || arrived) return null;
     const before = trip.legs.slice(0, droppedIdx).findLast((l) => l.mode !== "walk");
     const time = before?.to.planned ?? dropped.from.planned;
     if (!time) return null;
@@ -417,13 +417,23 @@
     {#if following && !arrived && trip.replacement_legs && adjusted}
       <Banner tone="watch" icon={CalendarClock} title={`${legLabel(dropped!)} is no longer in the timetable`}>
         Now: {trip.replacement_legs.filter((l) => l.mode !== "walk").map((l) => `${legLabel(l)} ${formatTime(l.from.planned)} ${l.from.name}`).join(" › ")}
+        {#snippet action()}
+          {#if droppedOrigin}
+            <button class="btn btn-ghost btn-sm rounded-full" onclick={() => alternativesSection?.reveal()} disabled={busyTaking}>Choose another train</button>
+          {/if}
+        {/snippet}
       </Banner>
     {:else if following && !arrived && trip.replacement_legs}
       {@const first = trip.replacement_legs.find((l) => l.mode !== "walk") ?? trip.replacement_legs[0]}
       <Banner tone="ok" icon={Shuffle} title="You follow another connection">
         From {first.from.name}: {trip.replacement_legs.filter((l) => l.mode !== "walk").map((l) => legLabel(l)).join(" › ")}.
         {#snippet action()}
-          <button class="btn btn-ghost btn-sm rounded-full" onclick={followPlan} disabled={busyTaking}>Back to the plan</button>
+          <!-- The plan does not run while its ride is dropped: choose again instead of going back to it. -->
+          {#if droppedOrigin}
+            <button class="btn btn-ghost btn-sm rounded-full" onclick={() => alternativesSection?.reveal()} disabled={busyTaking}>Choose another train</button>
+          {:else}
+            <button class="btn btn-ghost btn-sm rounded-full" onclick={followPlan} disabled={busyTaking}>Back to the plan</button>
+          {/if}
         {/snippet}
       </Banner>
     {/if}
@@ -541,7 +551,7 @@
           bind:this={alternativesSection}
           trip={shown ?? trip}
           origin={droppedOrigin}
-          reason="dropped"
+          reason={following ? null : "dropped"}
           refreshKey={trip.updated_at}
           onTake={takeInstead}
         />

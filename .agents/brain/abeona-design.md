@@ -46,7 +46,7 @@ what lies before and after. "First" is the headline; "then" follows in order;
 | 1 | Nothing planned | add my next trip quickly | the scene, "Plan a trip", "Add from a ticket" | year so far | past trips | full, idle |
 | 2 | Planning (Search) | compare connections at a glance | per connection: departure → arrival, duration, changes, trains, worst change | price or validity if known | stops, save sheet | none |
 | 3 | Days before | know it is still on, and when | day, departure time and platform | arrival, changes, trains, ticket attached | the trip | header, parked |
-| 4 | Timetable changed | know my plan broke before the day | what broke, struck through | "Find another connection" | alternatives | header, stopped |
+| 4 | Timetable changed | know my plan broke before the day | what broke, struck through | "Find another connection"; once one is followed, the header shows its times and the banner "Choose another train" | alternatives | header, stopped |
 | 5 | Time to leave | know when to walk out | "Leave 12:55" and the countdown | the train to catch: time, line, direction, platform | ticket | strip, waiting |
 | 6 | At the station | find my train | the platform, countdown to departure | my coach and seat; the train line; where it is now; steps ahead | ticket, alternatives | strip, waiting |
 | 7 | On board | know when and where to get off | the stop I get off at, arrival, platform there, countdown | next stop; the change after; destination | all stops, map, ticket | strip, riding (the rail) |

@@ -680,10 +680,12 @@ private fun TripList(
                     )
                 }
                 if (dropped != null && !following) DroppedBanner(dropped, bindingLifted = binding, onDroppedAlternatives)
+                // A dropped ride can be chosen again, whoever chose the connection followed instead.
+                val chooseAgain = if (dropped != null && live == null) onDroppedAlternatives else null
                 if (adjusted && dropped != null) {
-                    AdjustedBanner(trip, dropped)
+                    AdjustedBanner(trip, dropped, chooseAgain)
                 } else if (following) {
-                    FollowingBanner(trip, onFollowPlan)
+                    FollowingBanner(trip, onFollowPlan, chooseAgain)
                 }
             }
         }
@@ -1036,7 +1038,7 @@ private fun DroppedBanner(dropped: Leg, bindingLifted: Boolean, onFindAlternativ
 
 /** The same trains at other times, taken by Abeona because [dropped] is no longer in the timetable. */
 @Composable
-private fun AdjustedBanner(trip: Trip, dropped: Leg) {
+private fun AdjustedBanner(trip: Trip, dropped: Leg, onChooseAgain: (() -> Unit)?) {
     val replacement = trip.replacementLegs.orEmpty()
     if (replacement.none { !it.isWalk }) return
     Banner(
@@ -1044,12 +1046,17 @@ private fun AdjustedBanner(trip: Trip, dropped: Leg) {
         Icons.Rounded.Schedule,
         "${dropped.label} is no longer in the timetable",
         text = "Now: " + replacement.filter { !it.isWalk }.joinToString(" › ") { "${it.label} ${TripFormat.time(it.from.plannedAt)} ${it.from.name}" },
+        action = if (onChooseAgain != null) {
+            { OutlinedButton(onClick = onChooseAgain) { Text("Choose another train") } }
+        } else {
+            null
+        },
     )
 }
 
-/** A connection from the alternatives was taken: which, and the way back to the plan. */
+/** A connection from the alternatives was taken: which, and the way back to the plan (or, while it does not run, to choose again). */
 @Composable
-private fun FollowingBanner(trip: Trip, onFollowPlan: () -> Unit) {
+private fun FollowingBanner(trip: Trip, onFollowPlan: () -> Unit, onChooseAgain: (() -> Unit)?) {
     val replacement = trip.replacementLegs.orEmpty()
     val first = replacement.firstOrNull { !it.isWalk } ?: replacement.firstOrNull() ?: return
     Banner(
@@ -1059,6 +1066,11 @@ private fun FollowingBanner(trip: Trip, onFollowPlan: () -> Unit) {
         text = "From ${first.from.name}: " + replacement.filter { !it.isWalk }.joinToString(" › ") { it.label } +
             ", on the live card and in the live companion.",
     ) {
-        OutlinedButton(onClick = onFollowPlan) { Text("Back to the plan") }
+        // The plan does not run while its ride is dropped: choose again instead of going back to it.
+        if (onChooseAgain != null) {
+            OutlinedButton(onClick = onChooseAgain) { Text("Choose another train") }
+        } else {
+            OutlinedButton(onClick = onFollowPlan) { Text("Back to the plan") }
+        }
     }
 }
