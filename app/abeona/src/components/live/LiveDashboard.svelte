@@ -43,7 +43,7 @@
     Wifi,
   } from "lucide-svelte";
   import { untrack } from "svelte";
-  import type { Approach, Leg, StopTime, Stopover } from "../../lib/transit";
+  import type { Approach, ApproachRun, Leg, StopTime, Stopover } from "../../lib/transit";
   import { fetchApproach, type Trip } from "../../lib/data";
   import { formatDuration, formatTime, legLabel } from "../../lib/format";
   import { seatSpoken } from "../../lib/intake/seat";
@@ -90,6 +90,8 @@
      * no done row, footer or map. Android's LiveCard(summary = true).
      */
     summary?: boolean;
+    /** Out: the stretch of the train to catch's run, for the map to place it on (bind:approachRun). */
+    approachRun?: ApproachRun | null;
   }
 
   let {
@@ -108,6 +110,7 @@
     onBackToPlan,
     busy = false,
     summary = false,
+    approachRun = $bindable(null),
   }: Props = $props();
 
   // ------------------------------------------------------------ the journey
@@ -167,18 +170,25 @@
   const waitingFor = $derived(
     !focusBroken && leg && !leg.cancelled && leg.trip_ref && (day.kind === "at_station" || day.kind === "changing") ? leg : null,
   );
-  const waitingKey = $derived(waitingFor ? `${waitingFor.trip_ref}|${waitingFor.from.id ?? waitingFor.from.name}` : null);
+  /** Asked from before leaving too: the map shows the train coming (tripmap.ts); the card only once waiting. */
+  const approachFor = $derived(
+    waitingFor ?? (!focusBroken && leg && !leg.cancelled && leg.trip_ref && day.kind === "before_leaving" ? leg : null),
+  );
+  const waitingKey = $derived(approachFor ? `${approachFor.trip_ref}|${approachFor.from.id ?? approachFor.from.name}` : null);
   let approach: Approach | null = $state(null);
   $effect(() => {
     const key = waitingKey;
     approach = null;
-    const target = untrack(() => waitingFor);
+    approachRun = null;
+    const target = untrack(() => approachFor);
     if (!key || !target || summary) return;
     let stopped = false;
     const load = () =>
       fetchApproach(target)
         .then((found) => {
-          if (!stopped) approach = found;
+          if (stopped) return;
+          approach = found.approach;
+          approachRun = found.run;
         })
         .catch(() => {});
     load();

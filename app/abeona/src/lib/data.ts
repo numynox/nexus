@@ -11,8 +11,10 @@ import type {
   RefreshLegRef,
   RefreshResponse,
   Approach,
+  ApproachRun,
   Station,
   Stopover,
+  TrainApproach,
 } from "./transit";
 import { adoptRefound, checkSavedLeg, clearReplacement, isCheckable, type TransitPort } from "./intake/match";
 
@@ -970,18 +972,19 @@ async function refreshReplacement(trip: Trip): Promise<boolean> {
 
 /**
  * Where the train to catch is now, on its way to the boarding stop: the
- * stop it is at or last left by its live times, and how many stops it still
- * has to there. Null when that is not known. Nothing is saved.
+ * stop it is at or last left by its live times and how many stops it still
+ * has to there, and the stretch of its run the map places it on. Either is
+ * null when it is not known. Nothing is saved.
  */
-export async function fetchApproach(leg: Leg): Promise<Approach | null> {
-  if (!leg.trip_ref) return null;
-  const result = await invokeTransit<{ approach?: Approach | null }>({
+export async function fetchApproach(leg: Leg): Promise<TrainApproach> {
+  if (!leg.trip_ref) return { approach: null, run: null };
+  const result = await invokeTransit<{ approach?: Approach | null; run?: ApproachRun | null }>({
     action: "approach",
     trip_ref: leg.trip_ref,
     from_id: leg.from.id,
     from_name: leg.from.name,
   });
-  return result.approach ?? null;
+  return { approach: result.approach ?? null, run: result.run ?? null };
 }
 
 // ── Transit search (abeona-transit Edge Function) ─────────────────

@@ -34,10 +34,11 @@
   import { getStationMinutes, getTripLocation, setTripLocation } from "../../lib/storage";
   import { hasImpossibleChange, trainBindingLifted } from "../../lib/transfer";
   import { takeConnection, tripFollowedLegs } from "../../lib/followed";
-  import type { Leg } from "../../lib/transit";
+  import type { ApproachRun, Leg } from "../../lib/transit";
+  import type { MapMarkerInput, MapMoment } from "../../lib/tripmap";
   import { type AlternativesOrigin, alternativesOrigin, alternativesReason, missedShortConnection, type TravelDay, travelDay } from "../../lib/travelday";
   import { cardsForTrip } from "../../lib/ticketNeeds";
-  import { type MapMarker, rideProgress } from "../../lib/progress";
+  import { rideProgress } from "../../lib/progress";
   import { keepScreenOn } from "../../lib/wakeLock";
   import Banner from "../common/Banner.svelte";
   import BindingBanner from "../common/BindingBanner.svelte";
@@ -148,12 +149,16 @@
   /** The ride the live card is about. */
   const focusLeg = $derived(liveCard && day && day.legIndex !== null ? legs[day.legIndex] : null);
   /** You on the map while the trip is live: the browser's position, else where the timetable puts your train. */
-  const marker = $derived.by((): MapMarker | null => {
+  const marker = $derived.by((): MapMarkerInput | null => {
     if (!liveCard) return null;
-    if (position) return { lat: position.lat, lon: position.lon, kind: "location" };
+    if (position && fix) return { lat: position.lat, lon: position.lon, kind: "location", accuracy: position.accuracyMetres ?? null, at: fix.at };
     const progress = day?.kind === "on_board" && focusLeg ? rideProgress(focusLeg, now) : null;
     return progress?.estimate ? { ...progress.estimate, kind: "timetable" } : null;
   });
+  /** The moment the map draws (tripmap.ts): the travel day's, else the overview. */
+  const mapMoment = $derived<MapMoment>(liveCard && day ? day.kind : arrived ? "arrived" : "overview");
+  /** The train to catch's run up to the boarding stop, from the live card's approach (bind:approachRun). */
+  let approachRun = $state<ApproachRun | null>(null);
   /**
    * The postcard, once the trip has arrived and nothing about it is broken:
    * not over a ride that did not run or a change that could not be made
@@ -514,6 +519,7 @@
         {position}
         {location}
         onLocation={useLocation}
+        bind:approachRun
         settingsHref={`${base}/settings#device`}
         onAlternatives={() => alternativesSection?.reveal()}
         {status}
@@ -607,7 +613,15 @@
 
   <!-- The map: under the live card while the trip is live (you on it), else under the timeline; in tray-table mode, the right pane. -->
   <div class="map {liveCard ? 'order-1' : 'order-3'}">
-    <TripMap {legs} {marker} focus={liveCard && day?.kind === "on_board" ? focusLeg : null} class="trip-map" />
+    <TripMap
+      {legs}
+      moment={mapMoment}
+      legIndex={liveCard && day ? day.legIndex : null}
+      {now}
+      {marker}
+      approach={liveCard ? approachRun : null}
+      class="trip-map"
+    />
   </div>
   </div>
 

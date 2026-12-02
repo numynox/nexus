@@ -126,6 +126,23 @@ export interface Approach {
   stops_away: number;
 }
 
+/**
+ * The stretch of the train to catch's run up to the boarding stop, which the
+ * map places it on by time and distance (tripmap.ts). Absent from older
+ * deployments of abeona-transit.
+ */
+export interface ApproachRun {
+  stops: Stopover[];
+  /** [[lon, lat], …] from the first of `stops` to the boarding stop; null without a route. */
+  polyline: [number, number][] | null;
+}
+
+/** What abeona-transit's approach action answers. */
+export interface TrainApproach {
+  approach: Approach | null;
+  run: ApproachRun | null;
+}
+
 export interface RefreshResponse {
   journey: Journey | null;
   /** Index-aligned with the saved legs; null = no update for that leg. */
