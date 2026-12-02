@@ -9,7 +9,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(58);
+select plan(60);
 
 insert into auth.users (id, email) values
   ('abe0b100-0000-4000-8000-000000000001', 'abeona-hi-a@test.local'),
@@ -191,6 +191,10 @@ set local role service_role;
 select is(public.abeona_shared_trip((select token from hi_ids where key = 'future'))->>'kind', 'status', 'a live token opens its trip');
 select is(public.abeona_shared_trip((select token from hi_ids where key = 'future'))->'trip'->>'destination', 'Salzburg Hbf',
   'with its route');
+select is((public.abeona_shared_trip((select token from hi_ids where key = 'future'))->'legs'->0->'from'->>'lat')::numeric, 48.1402,
+  'and its stops in place, for the status page''s map');
+select is(jsonb_array_length(public.abeona_shared_trip((select token from hi_ids where key = 'future'))->'legs'->0->'polyline'), 60,
+  'with the ride''s line');
 select ok(not (public.abeona_shared_trip((select token from hi_ids where key = 'future'))->'trip' ?| array['title', 'price_cents', 'household_id', 'ticket_path', 'id']),
   'but not its title, price, household, ticket or id');
 select is(public.abeona_shared_trip('0123456789abcdef0123456789abcdef0123'), null, 'an unknown token opens nothing');

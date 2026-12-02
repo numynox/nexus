@@ -1,36 +1,48 @@
 package io.github.numynox.nexus.abeona.ui.trip
 
+import android.graphics.PointF
+import android.graphics.RectF
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Train
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.core.view.doOnLayout
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -39,26 +51,58 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.view.doOnLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.numynox.nexus.abeona.AbeonaApplication
 import io.github.numynox.nexus.abeona.BuildConfig
 import io.github.numynox.nexus.abeona.data.Leg
-import io.github.numynox.nexus.abeona.live.EvidenceKind
+import io.github.numynox.nexus.abeona.data.toInstantOrNull
+import io.github.numynox.nexus.abeona.domain.ApproachRun
+import io.github.numynox.nexus.abeona.domain.LineKind
+import io.github.numynox.nexus.abeona.domain.MapMarkerInput
+import io.github.numynox.nexus.abeona.domain.MapMoment
+import io.github.numynox.nexus.abeona.domain.MapPoint
+import io.github.numynox.nexus.abeona.domain.MapScene
+import io.github.numynox.nexus.abeona.domain.MapStop
+import io.github.numynox.nexus.abeona.domain.MarkerKind
+import io.github.numynox.nexus.abeona.domain.StopRole
+import io.github.numynox.nexus.abeona.domain.legPoints
+import io.github.numynox.nexus.abeona.domain.tripMap
 import io.github.numynox.nexus.abeona.ui.AbeonaColors
+import io.github.numynox.nexus.abeona.ui.AbeonaType
 import io.github.numynox.nexus.abeona.ui.bad
 import io.github.numynox.nexus.abeona.ui.burgundy
+import io.github.numynox.nexus.abeona.ui.common.PlatformBox
+import io.github.numynox.nexus.abeona.ui.common.ShiftedTime
+import io.github.numynox.nexus.abeona.ui.muted
+import java.time.Instant
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.tan
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonArray
 import kotlinx.serialization.json.addJsonObject
@@ -66,28 +110,102 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
-import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.sources.GeoJsonSource
 
-/**
- * Where the traveller is on the map, and what said so: the train's Wi-Fi
- * (its own position), the phone's location, or the timetable (where the
- * train should be by now, on its line: domain/RideProgress.kt).
- */
-data class MapMarker(val lat: Double, val lon: Double, val kind: EvidenceKind)
+/** Full screen: what the camera keeps in view. [Now] follows the moment until the map is panned. */
+private enum class Framing { Now, Ride, Trip }
 
-private fun markerJson(marker: MapMarker?): String = buildJsonObject {
+/** The small map never comes closer than this, so a station stays in its streets. */
+private const val MAX_ZOOM = 15.0
+
+private fun hex(color: Color) = "#%06X".format(0xFFFFFF and color.toArgb())
+
+// ── GeoJSON for the scene ─────────────────────────────────────────────────
+
+private fun lineFeatures(scene: MapScene): String = buildJsonObject {
     put("type", "FeatureCollection")
     putJsonArray("features") {
-        marker?.let { m ->
+        scene.lines.forEach { line ->
             addJsonObject {
                 put("type", "Feature")
-                putJsonObject("properties") { put("estimate", m.kind == EvidenceKind.Timetable) }
+                putJsonObject("properties") { put("kind", line.kind.name.lowercase()); put("estimated", line.estimated) }
+                putJsonObject("geometry") {
+                    put("type", "LineString")
+                    putJsonArray("coordinates") { line.points.forEach { p -> addJsonArray { add(p.lon); add(p.lat) } } }
+                }
+            }
+        }
+    }
+}.toString()
+
+private fun contextFeatures(context: List<Leg>): String = buildJsonObject {
+    put("type", "FeatureCollection")
+    putJsonArray("features") {
+        context.filter { !it.isWalk }.forEach { leg ->
+            val points = legPoints(leg)
+            if (points.size < 2) return@forEach
+            addJsonObject {
+                put("type", "Feature")
+                putJsonObject("properties") {}
+                putJsonObject("geometry") {
+                    put("type", "LineString")
+                    putJsonArray("coordinates") { points.forEach { p -> addJsonArray { add(p.lon); add(p.lat) } } }
+                }
+            }
+        }
+    }
+}.toString()
+
+private fun stopFeatures(scene: MapScene): String = buildJsonObject {
+    put("type", "FeatureCollection")
+    putJsonArray("features") {
+        scene.stops.forEachIndexed { i, stop ->
+            addJsonObject {
+                put("type", "Feature")
+                putJsonObject("properties") {
+                    put("i", i)
+                    put("big", stop.role != StopRole.Stop)
+                    put("hl", stop.highlight != null)
+                    put("passed", stop.passed)
+                    put("end", stop.role == StopRole.End)
+                }
+                putJsonObject("geometry") {
+                    put("type", "Point")
+                    putJsonArray("coordinates") { add(stop.lon); add(stop.lat) }
+                }
+            }
+        }
+    }
+}.toString()
+
+/**
+ * The traveller, with what the layers need: hollow when it is only the
+ * timetable's estimate, faded when stale, and the fix's accuracy as a circle
+ * whose radius in pixels grows with the zoom (r0 at zoom 0, ×2 per level).
+ */
+private fun markerFeatures(scene: MapScene): String = buildJsonObject {
+    put("type", "FeatureCollection")
+    putJsonArray("features") {
+        scene.marker?.let { m ->
+            addJsonObject {
+                put("type", "Feature")
+                putJsonObject("properties") {
+                    put("estimate", m.kind == MarkerKind.Timetable)
+                    put("stale", m.stale)
+                    m.accuracy?.takeIf { it > 25 }?.let { metres ->
+                        // MapLibre's world is 512 px wide at zoom 0.
+                        val r0 = metres * 512 / (40_075_016.686 * cos(m.lat * PI / 180))
+                        put("r0", r0)
+                        put("r22", r0 * 2.0.pow(22))
+                    }
+                }
                 putJsonObject("geometry") {
                     put("type", "Point")
                     putJsonArray("coordinates") { add(m.lon); add(m.lat) }
@@ -97,238 +215,268 @@ private fun markerJson(marker: MapMarker?): String = buildJsonObject {
     }
 }.toString()
 
-/** A leg's line on the map: its own polyline, or straight from stop to stop when it has none. */
-internal fun Leg.points(): List<Pair<Double, Double>> {
-    val line = polyline?.mapNotNull { p -> if (p.size >= 2) p[0] to p[1] else null }.orEmpty()
-    if (line.size >= 2) return line
-    val a = from.lon?.let { lon -> from.lat?.let { lon to it } }
-    val b = to.lon?.let { lon -> to.lat?.let { lon to it } }
-    return listOfNotNull(a, b)
-}
-
-/** A ride with no route of its own, drawn straight through its stops: a guess, so dashed. The web does the same. */
-internal val Leg.estimated: Boolean
-    get() = !isWalk && (polyline?.count { it.size >= 2 } ?: 0) < 2
-
-private fun hex(color: Color) = "#%06X".format(0xFFFFFF and color.toArgb())
-
 /**
- * CARTO's basemap with the websites' key, or OpenStreetMap without one, with
- * the trip on top: every ride as a line (dashed for walks), every stop where
- * someone gets on or off as a dot. All in one style document, so the map has
- * nothing to add after it loads.
+ * CARTO's basemap with the websites' key, or OpenStreetMap without one, and
+ * empty sources the scene fills (so a new minute moves the train without the
+ * style being built again). The looks follow tripmap.ts's line kinds:
+ * burgundy behind the traveller, faded ahead, muted for the rides after and
+ * the train on its way, bad for what does not run (abeona-design.md §3).
  */
-private fun tripStyle(legs: List<Leg>, dark: Boolean, ride: Color, walk: Color, broken: Color, ink: Color, marker: MapMarker?): String {
+private fun tripStyle(dark: Boolean, ride: Color, walk: Color, broken: Color, ink: Color, quiet: Color): String {
     val key = BuildConfig.CARTO_API_KEY
     val carto = key.isNotBlank()
     val tiles = if (carto) {
         val variant = if (dark) "dark_all" else "light_all"
-        listOf("a", "b", "c", "d").map { "https://$it.basemaps.cartocdn.com/$variant/{z}/{x}/{y}@2x.png?key=$key" }
+        listOf("a", "b", "c", "d").joinToString(",") { "\"https://$it.basemaps.cartocdn.com/$variant/{z}/{x}/{y}@2x.png?key=$key\"" }
     } else {
-        listOf("https://tile.openstreetmap.org/{z}/{x}/{y}.png")
+        "\"https://tile.openstreetmap.org/{z}/{x}/{y}.png\""
     }
-    val features = buildJsonObject {
-        put("type", "FeatureCollection")
-        putJsonArray("features") {
-            legs.forEach { leg ->
-                val points = leg.points()
-                if (points.size < 2) return@forEach
-                addJsonObject {
-                    put("type", "Feature")
-                    putJsonObject("properties") { put("walk", leg.isWalk); put("estimated", leg.estimated); put("cancelled", leg.cancelled) }
-                    putJsonObject("geometry") {
-                        put("type", "LineString")
-                        putJsonArray("coordinates") { points.forEach { (lon, lat) -> addJsonArray { add(lon); add(lat) } } }
-                    }
-                }
-            }
-            legs.filter { !it.isWalk }.flatMap { listOf(it.from, it.to) }.distinctBy { it.name }.forEach { stop ->
-                val lat = stop.lat ?: return@forEach
-                val lon = stop.lon ?: return@forEach
-                addJsonObject {
-                    put("type", "Feature")
-                    putJsonObject("properties") { put("stop", true) }
-                    putJsonObject("geometry") {
-                        put("type", "Point")
-                        putJsonArray("coordinates") { add(lon); add(lat) }
-                    }
-                }
-            }
-        }
+    val attribution = if (carto) "© OpenStreetMap contributors © CARTO" else "© OpenStreetMap contributors"
+    // Dark tiles in a dark theme, tuned so roads, water and names still stand out; the web applies the
+    // same numbers as a CSS filter (lib/basemap.ts, decisions/2026-11-15-abeona-dark-map.md).
+    val basePaint = when {
+        !dark -> "{}"
+        carto -> """{"raster-brightness-min": 0.16, "raster-brightness-max": 1.0}"""
+        else -> """{"raster-brightness-min": 0.81, "raster-brightness-max": 0.09, "raster-hue-rotate": 180, "raster-saturation": -0.5}"""
     }
-    fun propIs(name: String, value: Boolean) =
-        JsonArray(listOf(JsonPrimitive("=="), JsonArray(listOf(JsonPrimitive("get"), JsonPrimitive(name))), JsonPrimitive(value)))
-    fun walkIs(value: Boolean) = propIs("walk", value)
-    // A ride on its route; a guess (no route, straight through its stops) is dashed and has no casing.
-    val routed = JsonArray(listOf(JsonPrimitive("all"), walkIs(false), propIs("estimated", false)))
-    val guessed = JsonArray(listOf(JsonPrimitive("all"), walkIs(false), propIs("estimated", true)))
-    // Burgundy for the route; a ride that does not run in the bad colour.
-    val rideColour = JsonArray(listOf(JsonPrimitive("case"), JsonArray(listOf(JsonPrimitive("get"), JsonPrimitive("cancelled"))), JsonPrimitive(hex(broken)), JsonPrimitive(hex(ride))))
-    return buildJsonObject {
-        put("version", 8)
-        putJsonObject("sources") {
-            putJsonObject("base") {
-                put("type", "raster")
-                putJsonArray("tiles") { tiles.forEach { add(it) } }
-                put("tileSize", 256)
-                put("maxzoom", if (carto) 20 else 19)
-                put("attribution", if (carto) "© OpenStreetMap contributors © CARTO" else "© OpenStreetMap contributors")
-            }
-            putJsonObject("trip") {
-                put("type", "geojson")
-                put("data", features)
-            }
-            putJsonObject(MARKER_SOURCE) {
-                put("type", "geojson")
-                put("data", kotlinx.serialization.json.Json.parseToJsonElement(markerJson(marker)))
-            }
-        }
-        putJsonArray("layers") {
-            addJsonObject {
-                put("id", "base"); put("type", "raster"); put("source", "base")
-                // Dark tiles in a dark theme, tuned so roads, water and names still stand out; the
-                // web applies the same numbers as a CSS filter (lib/basemap.ts,
-                // decisions/2026-11-15-abeona-dark-map.md).
-                if (dark) putJsonObject("paint") {
-                    if (carto) {
-                        // Dark Matter lifted out of black: 0.16 + 0.84 × the tile.
-                        put("raster-brightness-min", 0.16); put("raster-brightness-max", 1.0)
-                    } else {
-                        // OpenStreetMap has no dark style: inverted with its hues kept, calmed, dimmed.
-                        put("raster-brightness-min", 0.81); put("raster-brightness-max", 0.09)
-                        put("raster-hue-rotate", 180); put("raster-saturation", -0.5)
-                    }
-                }
-            }
-            addJsonObject {
-                put("id", "ride-casing"); put("type", "line"); put("source", "trip")
-                put("filter", routed)
-                putJsonObject("layout") { put("line-cap", "round"); put("line-join", "round") }
-                putJsonObject("paint") { put("line-color", "#FFFFFF"); put("line-width", 8) }
-            }
-            addJsonObject {
-                put("id", "ride"); put("type", "line"); put("source", "trip")
-                put("filter", routed)
-                putJsonObject("layout") { put("line-cap", "round"); put("line-join", "round") }
-                putJsonObject("paint") { put("line-color", rideColour); put("line-width", 5) }
-            }
-            addJsonObject {
-                put("id", "ride-estimated"); put("type", "line"); put("source", "trip")
-                put("filter", guessed)
-                putJsonObject("paint") {
-                    put("line-color", rideColour); put("line-width", 5)
-                    putJsonArray("line-dasharray") { add(1.6); add(2.4) }
-                }
-            }
-            addJsonObject {
-                put("id", "walk"); put("type", "line"); put("source", "trip")
-                put("filter", walkIs(true))
-                putJsonObject("paint") {
-                    put("line-color", hex(walk)); put("line-width", 3)
-                    putJsonArray("line-dasharray") { add(1.5); add(1.5) }
-                }
-            }
-            addJsonObject {
-                put("id", "stops"); put("type", "circle"); put("source", "trip")
-                put("filter", JsonArray(listOf(JsonPrimitive("=="), JsonArray(listOf(JsonPrimitive("geometry-type"))), JsonPrimitive("Point"))))
-                putJsonObject("paint") {
-                    put("circle-radius", 6); put("circle-color", "#FFFFFF")
-                    put("circle-stroke-color", hex(ink)); put("circle-stroke-width", 3)
-                }
-            }
-            // Where the traveller is: a soft halo, then the dot; hollow when
-            // it is only the timetable's estimate.
-            addJsonObject {
-                put("id", "me-halo"); put("type", "circle"); put("source", MARKER_SOURCE)
-                putJsonObject("paint") { put("circle-radius", 18); put("circle-color", hex(ride)); put("circle-opacity", 0.22) }
-            }
-            addJsonObject {
-                put("id", "me"); put("type", "circle"); put("source", MARKER_SOURCE)
-                putJsonObject("paint") {
-                    put("circle-radius", 8)
-                    put(
-                        "circle-color",
-                        JsonArray(listOf(JsonPrimitive("case"), JsonArray(listOf(JsonPrimitive("get"), JsonPrimitive("estimate"))), JsonPrimitive("#FFFFFF"), JsonPrimitive(hex(ride)))),
-                    )
-                    put("circle-stroke-color", JsonPrimitive("#FFFFFF"))
-                    put("circle-stroke-width", 3)
-                }
-            }
-            addJsonObject {
-                put("id", "me-ring"); put("type", "circle"); put("source", MARKER_SOURCE)
-                put("filter", JsonArray(listOf(JsonPrimitive("=="), JsonArray(listOf(JsonPrimitive("get"), JsonPrimitive("estimate"))), JsonPrimitive(true))))
-                putJsonObject("paint") {
-                    put("circle-radius", 8); put("circle-opacity", 0)
-                    put("circle-stroke-color", hex(ride)); put("circle-stroke-width", 3)
-                }
-            }
-        }
-    }.toString()
+    val r = hex(ride)
+    val empty = """{"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}"""
+    val rides = """["match", ["get", "kind"], ["route", "travelled", "ahead", "later", "cancelled"], true, false]"""
+    val cased = """["match", ["get", "kind"], ["route", "travelled", "ahead", "cancelled"], true, false]"""
+    val colour = """["match", ["get", "kind"], "later", "${hex(quiet)}", "cancelled", "${hex(broken)}", "$r"]"""
+    val opacity = """["match", ["get", "kind"], "ahead", 0.45, "later", 0.6, 0.95]"""
+    val width = """["match", ["get", "kind"], "later", 4, 5]"""
+    return """
+    {
+      "version": 8,
+      "sources": {
+        "base": {"type": "raster", "tiles": [$tiles], "tileSize": 256, "maxzoom": ${if (carto) 20 else 19}, "attribution": "$attribution"},
+        "$CONTEXT": $empty,
+        "$LINES": $empty,
+        "$STOPS": $empty,
+        "$MARKER": $empty
+      },
+      "layers": [
+        {"id": "base", "type": "raster", "source": "base", "paint": $basePaint},
+        {"id": "context", "type": "line", "source": "$CONTEXT",
+         "layout": {"line-cap": "round", "line-join": "round"},
+         "paint": {"line-color": "${hex(quiet)}", "line-width": 3, "line-opacity": 0.4}},
+        {"id": "approach", "type": "line", "source": "$LINES", "filter": ["==", ["get", "kind"], "approach"],
+         "paint": {"line-color": "${hex(quiet)}", "line-width": 3, "line-opacity": 0.8, "line-dasharray": [1.4, 2]}},
+        {"id": "ride-casing", "type": "line", "source": "$LINES", "filter": ["all", $cased, ["!", ["get", "estimated"]]],
+         "layout": {"line-cap": "round", "line-join": "round"},
+         "paint": {"line-color": "#FFFFFF", "line-width": 9, "line-opacity": 0.9}},
+        {"id": "ride", "type": "line", "source": "$LINES", "filter": ["all", $rides, ["!", ["get", "estimated"]]],
+         "layout": {"line-cap": "round", "line-join": "round"},
+         "paint": {"line-color": $colour, "line-width": $width, "line-opacity": $opacity}},
+        {"id": "ride-estimated", "type": "line", "source": "$LINES", "filter": ["all", $rides, ["get", "estimated"]],
+         "paint": {"line-color": $colour, "line-width": $width, "line-opacity": $opacity, "line-dasharray": [1.6, 2.4]}},
+        {"id": "walk", "type": "line", "source": "$LINES", "filter": ["==", ["get", "kind"], "walk"],
+         "paint": {"line-color": "${hex(walk)}", "line-width": 3, "line-dasharray": [1.5, 1.5]}},
+        {"id": "$STOP_LAYER", "type": "circle", "source": "$STOPS",
+         "paint": {
+           "circle-radius": ["case", ["get", "hl"], 8, ["get", "big"], 6, 3.5],
+           "circle-color": ["case", ["all", ["get", "end"], ["!", ["get", "passed"]]], "${hex(ink)}", "#FFFFFF"],
+           "circle-stroke-color": ["case", ["get", "hl"], "$r", ["get", "passed"], "${hex(quiet)}", "${hex(ink)}"],
+           "circle-stroke-width": ["case", ["any", ["get", "hl"], ["get", "big"]], 3, 2],
+           "circle-opacity": ["case", ["get", "passed"], 0.7, 1],
+           "circle-stroke-opacity": ["case", ["get", "passed"], 0.7, 1]
+         }},
+        {"id": "me-accuracy", "type": "circle", "source": "$MARKER", "filter": ["has", "r0"],
+         "paint": {
+           "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 0, ["get", "r0"], 22, ["get", "r22"]],
+           "circle-color": "$r", "circle-opacity": ["case", ["get", "stale"], 0.04, 0.08],
+           "circle-stroke-color": "$r", "circle-stroke-width": 1, "circle-stroke-opacity": ["case", ["get", "stale"], 0.15, 0.3]
+         }},
+        {"id": "me-halo", "type": "circle", "source": "$MARKER",
+         "paint": {"circle-radius": 18, "circle-color": "$r", "circle-opacity": ["case", ["get", "stale"], 0.1, 0.22]}},
+        {"id": "me", "type": "circle", "source": "$MARKER",
+         "paint": {
+           "circle-radius": 8,
+           "circle-color": ["case", ["get", "estimate"], "#FFFFFF", "$r"],
+           "circle-opacity": ["case", ["get", "stale"], 0.45, 1],
+           "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 3,
+           "circle-stroke-opacity": ["case", ["get", "stale"], 0.45, 1]
+         }},
+        {"id": "me-ring", "type": "circle", "source": "$MARKER", "filter": ["==", ["get", "estimate"], true],
+         "paint": {"circle-radius": 8, "circle-opacity": 0, "circle-stroke-color": "$r", "circle-stroke-width": 3}}
+      ]
+    }
+    """.trimIndent()
 }
 
-private const val MARKER_SOURCE = "me-source"
+private const val CONTEXT = "context-source"
+private const val LINES = "lines-source"
+private const val STOPS = "stops-source"
+private const val MARKER = "me-source"
+private const val STOP_LAYER = "stops"
+
+// ── The composable ────────────────────────────────────────────────────────
 
 /**
- * The trip on a map, as a still preview: it takes no gestures, so it never
- * steals a scroll or a pager swipe. A tap opens it full screen, where it pans
- * and zooms until it is closed. A drawn route on a plain background where
- * MapLibre cannot run (the screenshot tests).
+ * The trip on a map (abeona-design.md §9, Map; domain/TripMapModel.kt). Off
+ * the travel day ([moment] Overview) the whole route. On it the route as the
+ * journey bar draws it, the stops that matter now named, the traveller
+ * ([marker]) with a direction, and the train to catch on its way here
+ * ([approach]); the small map frames what the moment is about. It is a still
+ * preview that takes no gestures, so it never steals a scroll; a tap opens it
+ * full screen, where it follows the traveller until panned, frames the ride
+ * or the whole trip on request, names every stop, and a tapped stop shows its
+ * time and platform. [context] is drawn muted under the legs (the trip under
+ * an alternative); [expandable] false keeps it a still picture.
  */
 @Composable
-fun TripMap(legs: List<Leg>, modifier: Modifier = Modifier, marker: MapMarker? = null, focus: Leg? = null) {
+fun TripMap(
+    legs: List<Leg>,
+    modifier: Modifier = Modifier,
+    moment: MapMoment = MapMoment.Overview,
+    legIndex: Int? = null,
+    now: Instant = Instant.now(),
+    marker: MapMarkerInput? = null,
+    approach: ApproachRun? = null,
+    context: List<Leg> = emptyList(),
+    expandable: Boolean = true,
+) {
+    val scene = remember(legs, moment, legIndex, now, marker, approach) { tripMap(legs, moment, legIndex, now, marker, approach) }
+    val live = moment != MapMoment.Overview && moment != MapMoment.Arrived
     var fullScreen by rememberSaveable { mutableStateOf(false) }
     val shape = RoundedCornerShape(24.dp)
     Box(modifier.clip(shape)) {
-        RouteMap(legs, Modifier.fillMaxSize(), interactive = false, marker = marker, focus = focus)
-        // Over the map view, which would otherwise take the touch itself.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .clickable(onClickLabel = "Open the map full screen") { fullScreen = true },
-        )
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(36.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.OpenInFull, contentDescription = null, modifier = Modifier.size(18.dp))
+        RouteMap(scene, context, Modifier.fillMaxSize(), interactive = false, full = false, view = Framing.Now, following = true, live = live)
+        if (expandable) {
+            // Over the map view, which would otherwise take the touch itself.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clickable(onClickLabel = "Open the map full screen") { fullScreen = true },
+            )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(36.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.OpenInFull, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
             }
         }
     }
     if (fullScreen) {
+        var view by rememberSaveable { mutableStateOf(Framing.Now) }
+        var following by rememberSaveable { mutableStateOf(true) }
+        var selected by remember { mutableStateOf<MapStop?>(null) }
         Dialog(
             onDismissRequest = { fullScreen = false },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-                RouteMap(legs, Modifier.fillMaxSize(), interactive = true, marker = marker)
+                RouteMap(
+                    scene, context, Modifier.fillMaxSize(), interactive = true, full = true, view = view, following = following, live = live,
+                    onPanned = { following = false },
+                    onStop = { selected = it },
+                )
                 FilledTonalIconButton(
                     onClick = { fullScreen = false },
                     modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(16.dp),
                 ) {
                     Icon(Icons.Rounded.Close, contentDescription = "Close the map")
                 }
+                Column(
+                    Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ViewChoice(view, live) { view = it; following = true }
+                    if (!following) {
+                        Surface(
+                            onClick = { following = true },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Text(if (view == Framing.Now && live) "Back to now" else "Recentre", style = AbeonaType.meta)
+                            }
+                        }
+                    }
+                }
+                selected?.let { stop ->
+                    StopSheet(stop, onClose = { selected = null }, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
+                }
             }
         }
     }
 }
 
-/**
- * The camera's points: with a [focus] ride (the one on board, or to catch)
- * that ride and the marker, so the preview shows where on it the traveller
- * is; else the whole trip.
- */
-private fun cameraPoints(legs: List<Leg>, marker: MapMarker?, focus: Leg?): List<Pair<Double, Double>> {
-    val base = focus?.points()?.takeIf { it.size >= 2 } ?: legs.flatMap { it.points() }
-    return base + listOfNotNull(marker?.let { it.lon to it.lat })
+/** "Now", "This ride", "Whole trip": what the full-screen camera frames. Off the travel day only the whole trip. */
+@Composable
+private fun ViewChoice(view: Framing, live: Boolean, onChoose: (Framing) -> Unit) {
+    val options = if (live) listOf(Framing.Now to "Now", Framing.Ride to "This ride", Framing.Trip to "Whole trip") else listOf(Framing.Trip to "Whole trip")
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            options.forEach { (option, label) ->
+                val on = option == view || (!live && view == Framing.Now)
+                Surface(
+                    onClick = { onChoose(option) },
+                    shape = CircleShape,
+                    color = if (on) burgundy.container else Color.Transparent,
+                    contentColor = if (on) burgundy.content else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { contentDescription = if (on) "$label, shown" else label },
+                ) {
+                    Text(label, style = AbeonaType.meta.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                }
+            }
+        }
+    }
+}
+
+/** A tapped stop in the row grid: the time there, its name and how far ahead, the platform. */
+@Composable
+private fun StopSheet(stop: MapStop, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 2.dp, modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.width(52.dp)) {
+                ShiftedTime(stop.planned.toInstantOrNull(), stop.current.toInstantOrNull() ?: stop.planned.toInstantOrNull(), AbeonaType.title)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(stop.name, style = AbeonaType.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val where = when {
+                    stop.stopsAway == 1 -> "Next stop"
+                    stop.stopsAway != null -> "${stop.stopsAway} stops"
+                    stop.passed -> "Passed"
+                    else -> null
+                }
+                where?.let { Text(it, style = AbeonaType.meta, color = muted) }
+            }
+            PlatformBox(stop.plannedPlatform, stop.platform)
+            IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = "Close") }
+        }
+    }
+}
+
+/** The camera's points for [view]: the moment's frame, the ride, or the whole trip. */
+private fun cameraPoints(scene: MapScene, view: Framing, full: Boolean, live: Boolean): List<MapPoint> = when {
+    !full || view == Framing.Now -> if (live) scene.frame else scene.whole
+    view == Framing.Ride -> scene.ride
+    else -> scene.whole
 }
 
 @Composable
-private fun RouteMap(legs: List<Leg>, modifier: Modifier, interactive: Boolean, marker: MapMarker? = null, focus: Leg? = null) {
-    val context = LocalContext.current
-    if ((context.applicationContext as? AbeonaApplication)?.mapsAvailable == false) {
-        SchematicTripMap(legs, modifier, marker, focus)
+private fun RouteMap(
+    scene: MapScene,
+    context: List<Leg>,
+    modifier: Modifier,
+    interactive: Boolean,
+    full: Boolean,
+    view: Framing,
+    following: Boolean,
+    live: Boolean,
+    onPanned: () -> Unit = {},
+    onStop: (MapStop) -> Unit = {},
+) {
+    val ctx = LocalContext.current
+    if ((ctx.applicationContext as? AbeonaApplication)?.mapsAvailable == false) {
+        SchematicTripMap(scene, context, modifier, cameraPoints(scene, view, full, live), full)
         return
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -336,11 +484,18 @@ private fun RouteMap(legs: List<Leg>, modifier: Modifier, interactive: Boolean, 
     val ride = burgundy.container
     val walk = MaterialTheme.colorScheme.outline
     val broken = bad.fill.container
+    val quiet = muted
     // Stations in ink, whatever the basemap: the dots are white inside.
     val ink = AbeonaColors.Ink
-    val padding = with(LocalDensity.current) { (if (interactive) 64.dp else 28.dp).roundToPx() }
-    val mapView = remember { MapView(context).apply { onCreate(null) } }
-    val loaded = remember { mutableStateOf<MapLibreMap?>(null) }
+    val density = LocalDensity.current
+    val padding = with(density) { (if (interactive) 72.dp else 32.dp).roundToPx() }
+    val mapView = remember { MapView(ctx).apply { onCreate(null) } }
+    var loaded by remember { mutableStateOf<MapLibreMap?>(null) }
+    // Moves with the camera, so the names and badges over the map follow it.
+    var cameraTick by remember { mutableIntStateOf(0) }
+    val currentScene by rememberUpdatedState(scene)
+    val panned by rememberUpdatedState(onPanned)
+    val tapped by rememberUpdatedState(onStop)
 
     DisposableEffect(lifecycle, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -363,57 +518,183 @@ private fun RouteMap(legs: List<Leg>, modifier: Modifier, interactive: Boolean, 
         }
     }
 
-    LaunchedEffect(mapView, legs, dark) {
+    LaunchedEffect(mapView, dark) {
         mapView.getMapAsync { map ->
             map.uiSettings.isCompassEnabled = false
             map.uiSettings.isRotateGesturesEnabled = false
             map.uiSettings.isTiltGesturesEnabled = false
             map.uiSettings.isLogoEnabled = false
             if (!interactive) map.uiSettings.setAllGesturesEnabled(false)
-            map.setStyle(Style.Builder().fromJson(tripStyle(legs, dark, ride, walk, broken, ink, marker))) {
-                loaded.value = map
-                val points = cameraPoints(legs, marker, focus).map { (lon, lat) -> LatLng(lat, lon) }
-                // Fitting bounds needs the view's real size; before layout it
-                // is zero and the camera ends up at the wrong zoom.
-                mapView.doOnLayout {
-                    when {
-                        points.size >= 2 -> map.moveCamera(
-                            CameraUpdateFactory.newLatLngBounds(LatLngBounds.Builder().includes(points).build(), padding),
-                        )
-                        points.size == 1 -> map.moveCamera(CameraUpdateFactory.newLatLngZoom(points.first(), 12.0))
-                    }
+            map.addOnCameraMoveListener { cameraTick++ }
+            map.addOnCameraIdleListener { cameraTick++ }
+            if (interactive) {
+                // A pan or pinch by hand stops following, until "Back to now".
+                map.addOnCameraMoveStartedListener { reason ->
+                    if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) panned()
+                }
+                map.addOnMapClickListener { point ->
+                    val at = map.projection.toScreenLocation(point)
+                    val reach = with(density) { 20.dp.toPx() }
+                    val hit = map.queryRenderedFeatures(RectF(at.x - reach, at.y - reach, at.x + reach, at.y + reach), STOP_LAYER).firstOrNull()
+                    val index = hit?.getNumberProperty("i")?.toInt()
+                    index?.let { currentScene.stops.getOrNull(it) }?.let { tapped(it); true } ?: false
                 }
             }
+            map.setStyle(Style.Builder().fromJson(tripStyle(dark, ride, walk, broken, ink, quiet))) { loaded = map }
         }
     }
 
-    // The marker moves without the style being built again; the preview's
-    // camera follows it, the full-screen map stays where it was panned to.
-    LaunchedEffect(loaded.value, marker, focus) {
-        val map = loaded.value ?: return@LaunchedEffect
-        map.style?.getSourceAs<GeoJsonSource>(MARKER_SOURCE)?.setGeoJson(markerJson(marker))
-        if (!interactive && marker != null) {
-            val points = cameraPoints(legs, marker, focus).map { (lon, lat) -> LatLng(lat, lon) }
-            if (points.size >= 2 && mapView.width > 0) {
-                map.easeCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.Builder().includes(points).build(), padding), 600)
+    // The scene into the sources: each minute, without building the style again.
+    LaunchedEffect(loaded, scene, context) {
+        val style = loaded?.style ?: return@LaunchedEffect
+        style.getSourceAs<GeoJsonSource>(CONTEXT)?.setGeoJson(contextFeatures(context))
+        style.getSourceAs<GeoJsonSource>(LINES)?.setGeoJson(lineFeatures(scene))
+        style.getSourceAs<GeoJsonSource>(STOPS)?.setGeoJson(stopFeatures(scene))
+        style.getSourceAs<GeoJsonSource>(MARKER)?.setGeoJson(markerFeatures(scene))
+        cameraTick++
+    }
+
+    // The camera: the small map always frames the moment; full screen it follows while following.
+    val target = cameraPoints(scene, view, full, live)
+    val targetKey = target.joinToString(";") { "%.3f,%.3f".format(java.util.Locale.ROOT, it.lon, it.lat) } + "|$view|$following"
+    LaunchedEffect(loaded, targetKey) {
+        val map = loaded ?: return@LaunchedEffect
+        if (full && !following) return@LaunchedEffect
+        if (target.isEmpty()) return@LaunchedEffect
+        val first = map.cameraPosition.target == null || map.cameraPosition.zoom < 1.0
+        mapView.doOnLayout {
+            val camera: CameraPosition? = if (target.size == 1) {
+                CameraPosition.Builder().target(LatLng(target[0].lat, target[0].lon)).zoom(MAX_ZOOM).build()
+            } else {
+                val bounds = LatLngBounds.Builder().includes(target.map { LatLng(it.lat, it.lon) }).build()
+                map.getCameraForLatLngBounds(bounds, intArrayOf(padding, padding, padding, padding))?.let {
+                    CameraPosition.Builder(it).zoom(minOf(it.zoom, MAX_ZOOM)).build()
+                }
+            }
+            camera?.let {
+                val update = CameraUpdateFactory.newCameraPosition(it)
+                if (first) map.moveCamera(update) else map.easeCamera(update, 600)
             }
         }
     }
 
-    AndroidView(factory = { mapView }, modifier = modifier)
+    Box(modifier) {
+        AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+        loaded?.let { map ->
+            // Read with the tick, so the overlay follows each camera move.
+            val zoom = cameraTick.let { map.cameraPosition.zoom }
+            fun place(lat: Double, lon: Double): PointF = map.projection.toScreenLocation(LatLng(lat, lon))
+            MapOverlay(scene, full, zoom, ::place)
+        }
+    }
 }
 
-/** The route drawn by coordinates on a soft grid: no tiles, same shape. */
+/**
+ * What sits over the map, placed by its projection: the stops' names, the
+ * traveller's direction and the train on its way. Drawn in Compose with the
+ * app's type, so the map needs no font server.
+ */
 @Composable
-private fun SchematicTripMap(legs: List<Leg>, modifier: Modifier, marker: MapMarker? = null, focus: Leg? = null) {
+private fun MapOverlay(scene: MapScene, full: Boolean, zoom: Double, place: (Double, Double) -> PointF) {
+    val density = LocalDensity.current
+    Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
+        scene.stops.forEach { stop ->
+            val big = stop.role != StopRole.Stop
+            if (!(stop.named || (full && (big || zoom >= 10.0)))) return@forEach
+            val at = place(stop.lat, stop.lon)
+            val gap = with(density) { (if (big || stop.highlight != null) 12.dp else 8.dp).roundToPx() }
+            StopLabel(stop, Modifier.above(at, gap))
+        }
+        scene.marker?.let { m ->
+            m.heading?.let { heading ->
+                val at = place(m.lat, m.lon)
+                DirectionArrow(heading, faded = m.stale, modifier = Modifier.centeredAt(at, with(density) { 44.dp.roundToPx() }))
+            }
+        }
+        scene.train?.let { train ->
+            val at = place(train.lat, train.lon)
+            TrainBadge(Modifier.centeredAt(at, with(density) { 30.dp.roundToPx() }))
+        }
+    }
+}
+
+/** Places a child with its bottom centre [gap] px above [at]. */
+private fun Modifier.above(at: PointF, gap: Int) = layout { measurable, constraints ->
+    val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+    layout(0, 0) { p.place(at.x.roundToInt() - p.width / 2, at.y.roundToInt() - p.height - gap) }
+}
+
+/** Places a child of [size] px centred on [at]. */
+private fun Modifier.centeredAt(at: PointF, size: Int) = layout { measurable, _ ->
+    val p = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(size, size))
+    layout(0, 0) { p.place(at.x.roundToInt() - size / 2, at.y.roundToInt() - size / 2) }
+}
+
+@Composable
+private fun StopLabel(stop: MapStop, modifier: Modifier) {
+    val strong = stop.highlight != null
+    Surface(
+        shape = CircleShape,
+        color = if (strong) burgundy.container else MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = if (strong) burgundy.content else MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 2.dp,
+        modifier = modifier.alpha(if (stop.passed) 0.7f else 1f),
+    ) {
+        Text(
+            stop.name,
+            style = AbeonaType.meta.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp).widthIn(max = 200.dp),
+        )
+    }
+}
+
+@Composable
+private fun DirectionArrow(heading: Int, faded: Boolean, modifier: Modifier) {
+    val fill = burgundy.container
+    Canvas(modifier.alpha(if (faded) 0.45f else 1f)) {
+        rotate(heading.toFloat()) {
+            val c = size.width / 2
+            val tip = Path().apply {
+                moveTo(c, 2.dp.toPx())
+                lineTo(c + 6.dp.toPx(), 12.dp.toPx())
+                lineTo(c - 6.dp.toPx(), 12.dp.toPx())
+                close()
+            }
+            drawPath(tip, Color.White, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))
+            drawPath(tip, fill)
+        }
+    }
+}
+
+/** The train to catch, on its way here: a badge (abeona-design.md §7), the glyph in the muted ring of a part still ahead. */
+@Composable
+private fun TrainBadge(modifier: Modifier) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 3.dp, border = androidx.compose.foundation.BorderStroke(2.dp, muted), modifier = modifier) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Train, contentDescription = null, tint = muted, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+// ── Without MapLibre ──────────────────────────────────────────────────────
+
+/** The scene drawn by coordinates on a soft grid where MapLibre cannot run (the screenshot tests): no tiles, same shapes and names. */
+@Composable
+private fun SchematicTripMap(scene: MapScene, context: List<Leg>, modifier: Modifier, frame: List<MapPoint>, full: Boolean) {
     val background = MaterialTheme.colorScheme.surfaceContainer
     val grid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
     val water = MaterialTheme.colorScheme.surfaceContainerHighest
     val ride = burgundy.container
     val broken = bad.fill.container
     val walk = MaterialTheme.colorScheme.outline
+    val quiet = muted
     val surface = MaterialTheme.colorScheme.surface
     val ink = MaterialTheme.colorScheme.onSurface
+    val labelBg = MaterialTheme.colorScheme.surfaceContainerLow
+    val strongText = burgundy.content
+    val measurer = rememberTextMeasurer()
     Canvas(modifier.background(background)) {
         val step = 36.dp.toPx()
         var x = 0f
@@ -427,52 +708,104 @@ private fun SchematicTripMap(legs: List<Leg>, modifier: Modifier, marker: MapMar
         }
         drawPath(river, water, style = Stroke(width = 14.dp.toPx(), cap = StrokeCap.Round))
 
-        // Web Mercator, so the shape matches the real map's.
+        // Web Mercator, so the shape matches the real map's; the camera's points fill the box, a single one at street level.
         fun mercatorY(lat: Double) = ln(tan(PI / 4 + Math.toRadians(lat) / 2))
-        val all = cameraPoints(legs, marker, focus)
+        val all = frame.ifEmpty { scene.whole }
         if (all.isEmpty()) return@Canvas
-        val minX = all.minOf { it.first }; val maxX = all.maxOf { it.first }
-        val minY = all.minOf { mercatorY(it.second) }; val maxY = all.maxOf { mercatorY(it.second) }
-        val pad = 28.dp.toPx()
-        val spanX = (maxX - minX).coerceAtLeast(1e-6) * PI / 180
-        val spanY = (maxY - minY).coerceAtLeast(1e-6)
+        val minX = all.minOf { it.lon }; val maxX = all.maxOf { it.lon }
+        val minY = all.minOf { mercatorY(it.lat) }; val maxY = all.maxOf { mercatorY(it.lat) }
+        val pad = 32.dp.toPx()
+        val street = 0.01
+        val spanX = (maxX - minX).coerceAtLeast(street) * PI / 180
+        val spanY = (maxY - minY).coerceAtLeast(street * PI / 180)
         val scale = minOf((size.width - 2 * pad) / spanX, (size.height - 2 * pad) / spanY).toFloat()
-        val offsetX = (size.width - spanX.toFloat() * scale) / 2
-        val offsetY = (size.height - spanY.toFloat() * scale) / 2
-        fun place(p: Pair<Double, Double>) = Offset(
-            offsetX + ((p.first - minX) * PI / 180).toFloat() * scale,
-            offsetY + (maxY - mercatorY(p.second)).toFloat() * scale,
+        val midX = (minX + maxX) / 2 * PI / 180
+        val midY = (minY + maxY) / 2
+        fun place(p: MapPoint) = Offset(
+            size.width / 2 + ((p.lon * PI / 180 - midX)).toFloat() * scale,
+            size.height / 2 - (mercatorY(p.lat) - midY).toFloat() * scale,
         )
-        legs.forEach { leg ->
-            val points = leg.points().map(::place)
-            if (points.size < 2) return@forEach
-            val path = Path().apply { moveTo(points[0].x, points[0].y); points.drop(1).forEach { lineTo(it.x, it.y) } }
-            if (leg.isWalk) {
-                drawPath(path, walk, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx()))))
-            } else if (leg.estimated) {
-                drawPath(path, if (leg.cancelled) broken else ride, style = Stroke(5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 12.dp.toPx()))))
-            } else {
-                drawPath(path, surface, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawPath(path, if (leg.cancelled) broken else ride, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        fun path(points: List<MapPoint>) = Path().apply {
+            val o = points.map(::place)
+            moveTo(o[0].x, o[0].y); o.drop(1).forEach { lineTo(it.x, it.y) }
+        }
+        context.filter { !it.isWalk }.forEach { leg ->
+            val pts = legPoints(leg)
+            if (pts.size >= 2) drawPath(path(pts), quiet.copy(alpha = 0.4f), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+        }
+        scene.lines.forEach { line ->
+            if (line.points.size < 2) return@forEach
+            val p = path(line.points)
+            when (line.kind) {
+                LineKind.Walk -> drawPath(p, walk, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx()))))
+                LineKind.Approach -> drawPath(p, quiet.copy(alpha = 0.8f), style = Stroke(3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 7.dp.toPx()))))
+                else -> {
+                    val colour = when (line.kind) {
+                        LineKind.Cancelled -> broken
+                        LineKind.Later -> quiet.copy(alpha = 0.6f)
+                        LineKind.Ahead -> ride.copy(alpha = 0.45f)
+                        else -> ride
+                    }
+                    val width = if (line.kind == LineKind.Later) 4.dp.toPx() else 5.dp.toPx()
+                    if (line.estimated) {
+                        drawPath(p, colour, style = Stroke(width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 12.dp.toPx()))))
+                    } else {
+                        if (line.kind != LineKind.Later) drawPath(p, surface, style = Stroke(width + 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        drawPath(p, colour, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    }
+                }
             }
         }
-        legs.filter { !it.isWalk }.flatMap { listOf(it.from, it.to) }.forEach { stop ->
-            val lat = stop.lat ?: return@forEach
-            val lon = stop.lon ?: return@forEach
-            val center = place(lon to lat)
-            drawCircle(ink, radius = 7.dp.toPx(), center = center)
-            drawCircle(surface, radius = 4.dp.toPx(), center = center)
+        scene.stops.forEach { stop ->
+            val c = place(MapPoint(stop.lon, stop.lat))
+            val big = stop.role != StopRole.Stop
+            val radius = (if (stop.highlight != null) 8 else if (big) 6 else 3.5f).toFloat().dp.toPx()
+            val ring = if (stop.highlight != null) ride else if (stop.passed) quiet else ink
+            val fill = if (stop.role == StopRole.End && !stop.passed) ink else surface
+            drawCircle(fill, radius = radius, center = c)
+            drawCircle(ring, radius = radius, center = c, style = Stroke((if (big || stop.highlight != null) 3 else 2).dp.toPx()))
         }
-        marker?.let { m ->
-            val center = place(m.lon to m.lat)
-            drawCircle(ride.copy(alpha = 0.22f), radius = 18.dp.toPx(), center = center)
-            if (m.kind == EvidenceKind.Timetable) {
-                drawCircle(surface, radius = 8.dp.toPx(), center = center)
-                drawCircle(ride, radius = 8.dp.toPx(), center = center, style = Stroke(3.dp.toPx()))
+        scene.train?.let { t ->
+            val c = place(MapPoint(t.lon, t.lat))
+            drawCircle(surface, radius = 15.dp.toPx(), center = c)
+            drawCircle(quiet, radius = 15.dp.toPx(), center = c, style = Stroke(2.dp.toPx()))
+            drawRoundRect(quiet, topLeft = Offset(c.x - 5.dp.toPx(), c.y - 6.dp.toPx()), size = androidx.compose.ui.geometry.Size(10.dp.toPx(), 11.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
+        }
+        scene.marker?.let { m ->
+            val c = place(MapPoint(m.lon, m.lat))
+            val a = if (m.stale) 0.45f else 1f
+            drawCircle(ride.copy(alpha = 0.22f * a), radius = 18.dp.toPx(), center = c)
+            if (m.kind == MarkerKind.Timetable) {
+                drawCircle(surface, radius = 8.dp.toPx(), center = c)
+                drawCircle(ride, radius = 8.dp.toPx(), center = c, style = Stroke(3.dp.toPx()))
             } else {
-                drawCircle(surface, radius = 10.dp.toPx(), center = center)
-                drawCircle(ride, radius = 7.dp.toPx(), center = center)
+                drawCircle(surface.copy(alpha = a), radius = 10.dp.toPx(), center = c)
+                drawCircle(ride.copy(alpha = a), radius = 7.dp.toPx(), center = c)
             }
+            m.heading?.let { h ->
+                rotate(h.toFloat(), pivot = c) {
+                    val tip = Path().apply {
+                        moveTo(c.x, c.y - 20.dp.toPx())
+                        lineTo(c.x + 6.dp.toPx(), c.y - 10.dp.toPx())
+                        lineTo(c.x - 6.dp.toPx(), c.y - 10.dp.toPx())
+                        close()
+                    }
+                    drawPath(tip, ride.copy(alpha = a))
+                }
+            }
+        }
+        // The names, as the map overlay places them.
+        scene.stops.forEach { stop ->
+            val big = stop.role != StopRole.Stop
+            if (!(stop.named || (full && big))) return@forEach
+            val c = place(MapPoint(stop.lon, stop.lat))
+            val strong = stop.highlight != null
+            val text = measurer.measure(stop.name, TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (strong) strongText else ink))
+            val w = text.size.width + 20.dp.toPx()
+            val h = text.size.height + 4.dp.toPx()
+            val top = c.y - (if (big || strong) 12 else 8).dp.toPx() - h
+            drawRoundRect(if (strong) ride else labelBg, topLeft = Offset(c.x - w / 2, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
+            drawText(text, topLeft = Offset(c.x - text.size.width / 2, top + 2.dp.toPx()))
         }
     }
 }

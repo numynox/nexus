@@ -138,3 +138,26 @@ Deno.test("live values replace stored ones by position and mode; final legs stay
   assertEquals(merged[1], walk, "a mode mismatch is left alone");
   assertEquals(merged[2].to.current, "2026-11-03T12:37:00Z", "final stays final");
 });
+
+Deno.test("the status carries each ride's places and line for the page's map", () => {
+  const mapped: SharedLeg = {
+    ...ice,
+    from: { ...ice.from, lat: 50.107, lon: 8.663 },
+    to: { ...ice.to, lat: 49.802, lon: 9.936 },
+    stopovers: [{
+      name: "Aschaffenburg Hbf", lat: 49.98, lon: 9.143,
+      planned_arrival: "2026-11-03T10:30:00Z", arrival: null, planned_departure: "2026-11-03T10:32:00Z", departure: null, cancelled: false,
+    }],
+    polyline: [[8.663, 50.107], [9.143, 49.98], [9.936, 49.802]],
+  };
+  const leg = toStatus(trip([mapped]), new Date("2026-11-03T10:15:00Z")).legs[0];
+  assertEquals(leg.from.lat, 50.107);
+  assertEquals(leg.stopovers.map((s) => s.name), ["Aschaffenburg Hbf"]);
+  assertEquals(leg.polyline?.length, 3);
+});
+
+Deno.test("an older abeona_shared_trip() without the map's keys still renders", () => {
+  const leg = toStatus(trip([ice]), new Date("2026-11-03T10:15:00Z")).legs[0];
+  assertEquals(leg.stopovers, []);
+  assertEquals(leg.polyline, null);
+});

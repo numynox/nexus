@@ -81,7 +81,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.numynox.nexus.abeona.data.Approach
+import io.github.numynox.nexus.abeona.data.ApproachResponse
 import io.github.numynox.nexus.abeona.data.Leg
 import io.github.numynox.nexus.abeona.data.Trip
 import io.github.numynox.nexus.abeona.data.TripSummary
@@ -107,6 +107,7 @@ import io.github.numynox.nexus.abeona.live.LiveCompanion
 import io.github.numynox.nexus.abeona.live.evidence
 import io.github.numynox.nexus.abeona.ui.live.LiveMap
 import io.github.numynox.nexus.abeona.ui.live.LiveCard
+import io.github.numynox.nexus.abeona.ui.live.forCard
 import io.github.numynox.nexus.abeona.ui.live.rememberApproach
 import io.github.numynox.nexus.abeona.ui.live.LiveStatus
 import io.github.numynox.nexus.abeona.ui.live.liveView
@@ -384,6 +385,7 @@ fun TripScreen(app: AppViewModel, tripId: String, navigator: Navigator) {
                                     LiveSignals.onboardFor(trip, now, onboard),
                                     signals.position,
                                     reason,
+                                    fixAt = fix?.at,
                                 ),
                                 searchable = searchable,
                             )
@@ -456,6 +458,7 @@ fun TripScreen(app: AppViewModel, tripId: String, navigator: Navigator) {
                     scope.launch { snackbar.showSnackbar("Following the ${first?.label ?: "new connection"} from now on") }
                 }
             },
+            context = trip?.legs.orEmpty(),
         )
     }
 
@@ -473,6 +476,7 @@ fun TripScreen(app: AppViewModel, tripId: String, navigator: Navigator) {
                     scope.launch { snackbar.showSnackbar("Following the ${first?.label ?: "new connection"} instead") }
                 }
             },
+            context = (detail as? Loadable.Ready)?.value?.trip?.followed?.legs.orEmpty(),
         )
     }
 
@@ -589,7 +593,7 @@ private fun TripContent(
     /** The ticket: show it, or pick one to add. */
     onTicket: () -> Unit,
     /** Where the train to catch is on its way to the boarding stop (AbeonaRepository.approach). */
-    fetchApproach: suspend (Leg) -> Approach? = { null },
+    fetchApproach: suspend (Leg) -> ApproachResponse? = { null },
     /** What the trip added up to, once arrived: the postcard's figures. */
     summary: TripSummary? = null,
 ) {
@@ -614,15 +618,17 @@ private fun TripContent(
     // the whole height, and stays put while the rest scrolls on the left.
     val twoPane = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val liveMap = live != null && live.day.kind != TravelDayKind.Arrived
+    // The train to catch on its way here: its stop on the card, its place on the map.
+    val approach = rememberApproach(live?.view?.leg, live?.day, fetchApproach)
     if (twoPane) {
         Row(Modifier.fillMaxSize()) {
-            TripList(detail, live, journey, changes, droppedIdx, dropped, connectionBroken, arrivalDelay, twoPane = true, askLocation, onAllowLocation, onDismissLocation, onUseLocation, onAlternatives, afterRide, companion, liveUpdatesOff, onLiveUpdatesSettings, onFollowPlan, onDroppedAlternatives, onTicket, fetchApproach, summary, Modifier.weight(1f))
+            TripList(detail, live, journey, changes, droppedIdx, dropped, connectionBroken, arrivalDelay, twoPane = true, askLocation, onAllowLocation, onDismissLocation, onUseLocation, onAlternatives, afterRide, companion, liveUpdatesOff, onLiveUpdatesSettings, onFollowPlan, onDroppedAlternatives, onTicket, approach, summary, Modifier.weight(1f))
             Box(Modifier.weight(1f).fillMaxHeight().padding(end = 16.dp, bottom = 16.dp)) {
-                if (liveMap && live != null) LiveMap(live.view, fill = true) else TripMap(journey.legs, Modifier.fillMaxSize())
+                if (liveMap && live != null) LiveMap(live.view, fill = true, approach = approach?.run) else TripMap(journey.legs, Modifier.fillMaxSize())
             }
         }
     } else {
-        TripList(detail, live, journey, changes, droppedIdx, dropped, connectionBroken, arrivalDelay, twoPane = false, askLocation, onAllowLocation, onDismissLocation, onUseLocation, onAlternatives, afterRide, companion, liveUpdatesOff, onLiveUpdatesSettings, onFollowPlan, onDroppedAlternatives, onTicket, fetchApproach, summary, Modifier.fillMaxSize())
+        TripList(detail, live, journey, changes, droppedIdx, dropped, connectionBroken, arrivalDelay, twoPane = false, askLocation, onAllowLocation, onDismissLocation, onUseLocation, onAlternatives, afterRide, companion, liveUpdatesOff, onLiveUpdatesSettings, onFollowPlan, onDroppedAlternatives, onTicket, approach, summary, Modifier.fillMaxSize())
     }
 }
 
@@ -650,7 +656,7 @@ private fun TripList(
     onFollowPlan: () -> Unit,
     onDroppedAlternatives: () -> Unit,
     onTicket: () -> Unit,
-    fetchApproach: suspend (Leg) -> Approach?,
+    approach: ApproachResponse?,
     summary: TripSummary?,
     modifier: Modifier,
 ) {
@@ -680,22 +686,25 @@ private fun TripList(
                     )
                 }
                 if (dropped != null && !following) DroppedBanner(dropped, bindingLifted = binding, onDroppedAlternatives)
+                // A dropped ride can be chosen again, whoever chose the connection followed instead.
+                val chooseAgain = if (dropped != null && live == null) onDroppedAlternatives else null
                 if (adjusted && dropped != null) {
-                    AdjustedBanner(trip, dropped)
+                    AdjustedBanner(trip, dropped, chooseAgain)
                 } else if (following) {
-                    FollowingBanner(trip, onFollowPlan)
+                    FollowingBanner(trip, onFollowPlan, chooseAgain)
                 }
             }
         }
         val anyNotice = binding || following || (!over && dropped != null)
         // While the trip is live, everything live is in the one card, the notices as its rows ("Any train",
         // the ride that does not run, "re-planned", "Back to the plan"); above it only what does not change.
-        item(key = "header") { TripHeader(trip, live = live != null) }
+        // The journey as followed: a connection taken instead replaces the times of the rides that do not run.
+        item(key = "header") { TripHeader(journey, live = live != null) }
         if (live != null) {
             item(key = "travel-day") {
                 LiveCard(
                     live.view,
-                    approach = rememberApproach(live.view.leg, live.day, fetchApproach),
+                    approach = approach.forCard(live.day),
                     status = liveStatus(detail),
                     onAlternatives = onAlternatives,
                     onUseLocation = onUseLocation,
@@ -708,7 +717,7 @@ private fun TripList(
             item(key = "notices") { notices() }
         }
         live?.let { l ->
-            if (!twoPane) item(key = "live-map") { LiveMap(l.view) }
+            if (!twoPane) item(key = "live-map") { LiveMap(l.view, approach = approach?.run) }
             if (askLocation && l.day.kind != TravelDayKind.Arrived) {
                 item(key = "location") { LocationPrompt(onAllow = onAllowLocation, onDismiss = onDismissLocation) }
             }
@@ -777,7 +786,10 @@ private fun LocationPrompt(onAllow: () -> Unit, onDismiss: () -> Unit) {
 @Composable
 private fun JourneyFacts(trip: Trip) {
     val rides = trip.legs.count { !it.isWalk }
-    Fact(Icons.Rounded.Schedule, "Duration", TripFormat.shortDuration(Duration.between(trip.departureAt, trip.arrivalAt).toMinutes()))
+    // From the rides, so a connection followed instead counts with its own times.
+    val from = trip.legs.firstOrNull()?.from?.plannedAt ?: trip.departureAt
+    val to = trip.legs.lastOrNull()?.to?.plannedAt ?: trip.arrivalAt
+    Fact(Icons.Rounded.Schedule, "Duration", TripFormat.shortDuration(Duration.between(from, to).toMinutes()))
     Fact(Icons.Rounded.SwapHoriz, "Changes", "${(rides - 1).coerceAtLeast(0)}")
 }
 
@@ -1032,7 +1044,7 @@ private fun DroppedBanner(dropped: Leg, bindingLifted: Boolean, onFindAlternativ
 
 /** The same trains at other times, taken by Abeona because [dropped] is no longer in the timetable. */
 @Composable
-private fun AdjustedBanner(trip: Trip, dropped: Leg) {
+private fun AdjustedBanner(trip: Trip, dropped: Leg, onChooseAgain: (() -> Unit)?) {
     val replacement = trip.replacementLegs.orEmpty()
     if (replacement.none { !it.isWalk }) return
     Banner(
@@ -1040,12 +1052,17 @@ private fun AdjustedBanner(trip: Trip, dropped: Leg) {
         Icons.Rounded.Schedule,
         "${dropped.label} is no longer in the timetable",
         text = "Now: " + replacement.filter { !it.isWalk }.joinToString(" › ") { "${it.label} ${TripFormat.time(it.from.plannedAt)} ${it.from.name}" },
+        action = if (onChooseAgain != null) {
+            { OutlinedButton(onClick = onChooseAgain) { Text("Choose another train") } }
+        } else {
+            null
+        },
     )
 }
 
-/** A connection from the alternatives was taken: which, and the way back to the plan. */
+/** A connection from the alternatives was taken: which, and the way back to the plan (or, while it does not run, to choose again). */
 @Composable
-private fun FollowingBanner(trip: Trip, onFollowPlan: () -> Unit) {
+private fun FollowingBanner(trip: Trip, onFollowPlan: () -> Unit, onChooseAgain: (() -> Unit)?) {
     val replacement = trip.replacementLegs.orEmpty()
     val first = replacement.firstOrNull { !it.isWalk } ?: replacement.firstOrNull() ?: return
     Banner(
@@ -1055,6 +1072,11 @@ private fun FollowingBanner(trip: Trip, onFollowPlan: () -> Unit) {
         text = "From ${first.from.name}: " + replacement.filter { !it.isWalk }.joinToString(" › ") { it.label } +
             ", on the live card and in the live companion.",
     ) {
-        OutlinedButton(onClick = onFollowPlan) { Text("Back to the plan") }
+        // The plan does not run while its ride is dropped: choose again instead of going back to it.
+        if (onChooseAgain != null) {
+            OutlinedButton(onClick = onChooseAgain) { Text("Choose another train") }
+        } else {
+            OutlinedButton(onClick = onFollowPlan) { Text("Back to the plan") }
+        }
     }
 }

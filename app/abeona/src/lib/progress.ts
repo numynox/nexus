@@ -49,13 +49,6 @@ export interface RideProgress {
   estimate: { lat: number; lon: number } | null;
 }
 
-/** Where the traveller is on the map, and what said so: the device's position, or the timetable's estimate. */
-export interface MapMarker {
-  lat: number;
-  lon: number;
-  kind: "location" | "timetable";
-}
-
 const MINUTE = 60_000;
 
 function ms(value: string | null | undefined): number | null {

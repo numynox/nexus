@@ -34,10 +34,11 @@
   import { getStationMinutes, getTripLocation, setTripLocation } from "../../lib/storage";
   import { hasImpossibleChange, trainBindingLifted } from "../../lib/transfer";
   import { takeConnection, tripFollowedLegs } from "../../lib/followed";
-  import type { Leg } from "../../lib/transit";
+  import type { ApproachRun, Leg } from "../../lib/transit";
+  import type { MapMarkerInput, MapMoment } from "../../lib/tripmap";
   import { type AlternativesOrigin, alternativesOrigin, alternativesReason, missedShortConnection, type TravelDay, travelDay } from "../../lib/travelday";
   import { cardsForTrip } from "../../lib/ticketNeeds";
-  import { type MapMarker, rideProgress } from "../../lib/progress";
+  import { rideProgress } from "../../lib/progress";
   import { keepScreenOn } from "../../lib/wakeLock";
   import Banner from "../common/Banner.svelte";
   import BindingBanner from "../common/BindingBanner.svelte";
@@ -148,12 +149,16 @@
   /** The ride the live card is about. */
   const focusLeg = $derived(liveCard && day && day.legIndex !== null ? legs[day.legIndex] : null);
   /** You on the map while the trip is live: the browser's position, else where the timetable puts your train. */
-  const marker = $derived.by((): MapMarker | null => {
+  const marker = $derived.by((): MapMarkerInput | null => {
     if (!liveCard) return null;
-    if (position) return { lat: position.lat, lon: position.lon, kind: "location" };
+    if (position && fix) return { lat: position.lat, lon: position.lon, kind: "location", accuracy: position.accuracyMetres ?? null, at: fix.at };
     const progress = day?.kind === "on_board" && focusLeg ? rideProgress(focusLeg, now) : null;
     return progress?.estimate ? { ...progress.estimate, kind: "timetable" } : null;
   });
+  /** The moment the map draws (tripmap.ts): the travel day's, else the overview. */
+  const mapMoment = $derived<MapMoment>(liveCard && day ? day.kind : arrived ? "arrived" : "overview");
+  /** The train to catch's run up to the boarding stop, from the live card's approach (bind:approachRun). */
+  let approachRun = $state<ApproachRun | null>(null);
   /**
    * The postcard, once the trip has arrived and nothing about it is broken:
    * not over a ride that did not run or a change that could not be made
@@ -192,12 +197,12 @@
   });
   const anyNotice = $derived(!!trip && !arrived && (bindingLifted || !!dropped || (following && !!trip.replacement_legs) || (liveCard && !!refreshError)));
   /**
-   * Before the travel day, with a dropped ride and nothing followed instead:
-   * connections from where it would have left, from the arrival of the ride
-   * before it (else its own departure).
+   * Before the travel day, with a dropped ride: connections from where it
+   * would have left, from the arrival of the ride before it (else its own
+   * departure). Also once a connection is followed instead, to choose again.
    */
   const droppedOrigin = $derived.by((): AlternativesOrigin | null => {
-    if (!trip || !dropped || day || following || arrived) return null;
+    if (!trip || !dropped || day || arrived) return null;
     const before = trip.legs.slice(0, droppedIdx).findLast((l) => l.mode !== "walk");
     const time = before?.to.planned ?? dropped.from.planned;
     if (!time) return null;
@@ -417,13 +422,23 @@
     {#if following && !arrived && trip.replacement_legs && adjusted}
       <Banner tone="watch" icon={CalendarClock} title={`${legLabel(dropped!)} is no longer in the timetable`}>
         Now: {trip.replacement_legs.filter((l) => l.mode !== "walk").map((l) => `${legLabel(l)} ${formatTime(l.from.planned)} ${l.from.name}`).join(" › ")}
+        {#snippet action()}
+          {#if droppedOrigin}
+            <button class="btn btn-ghost btn-sm rounded-full" onclick={() => alternativesSection?.reveal()} disabled={busyTaking}>Choose another train</button>
+          {/if}
+        {/snippet}
       </Banner>
     {:else if following && !arrived && trip.replacement_legs}
       {@const first = trip.replacement_legs.find((l) => l.mode !== "walk") ?? trip.replacement_legs[0]}
       <Banner tone="ok" icon={Shuffle} title="You follow another connection">
         From {first.from.name}: {trip.replacement_legs.filter((l) => l.mode !== "walk").map((l) => legLabel(l)).join(" › ")}.
         {#snippet action()}
-          <button class="btn btn-ghost btn-sm rounded-full" onclick={followPlan} disabled={busyTaking}>Back to the plan</button>
+          <!-- The plan does not run while its ride is dropped: choose again instead of going back to it. -->
+          {#if droppedOrigin}
+            <button class="btn btn-ghost btn-sm rounded-full" onclick={() => alternativesSection?.reveal()} disabled={busyTaking}>Choose another train</button>
+          {:else}
+            <button class="btn btn-ghost btn-sm rounded-full" onclick={followPlan} disabled={busyTaking}>Back to the plan</button>
+          {/if}
         {/snippet}
       </Banner>
     {/if}
@@ -504,6 +519,7 @@
         {position}
         {location}
         onLocation={useLocation}
+        bind:approachRun
         settingsHref={`${base}/settings#device`}
         onAlternatives={() => alternativesSection?.reveal()}
         {status}
@@ -541,7 +557,7 @@
           bind:this={alternativesSection}
           trip={shown ?? trip}
           origin={droppedOrigin}
-          reason="dropped"
+          reason={following ? null : "dropped"}
           refreshKey={trip.updated_at}
           onTake={takeInstead}
         />
@@ -597,7 +613,15 @@
 
   <!-- The map: under the live card while the trip is live (you on it), else under the timeline; in tray-table mode, the right pane. -->
   <div class="map {liveCard ? 'order-1' : 'order-3'}">
-    <TripMap {legs} {marker} focus={liveCard && day?.kind === "on_board" ? focusLeg : null} class="trip-map" />
+    <TripMap
+      {legs}
+      moment={mapMoment}
+      legIndex={liveCard && day ? day.legIndex : null}
+      {now}
+      {marker}
+      approach={liveCard ? approachRun : null}
+      class="trip-map"
+    />
   </div>
   </div>
 

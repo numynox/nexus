@@ -223,10 +223,11 @@ class AbeonaRepository(private val supabase: SupabaseClient) {
 
     /**
      * Where the train to catch is now, on its way to the boarding stop: the
-     * stop it is at or last left by its live times, and how many stops it
-     * still has to there. Null when that is not known. Nothing is saved.
+     * stop it is at or last left by its live times and how many stops it
+     * still has to there, and the stretch of its run the map places it on.
+     * Either is null when it is not known. Nothing is saved.
      */
-    suspend fun approach(leg: Leg): Approach? {
+    suspend fun approach(leg: Leg): ApproachResponse? {
         val ref = leg.tripRef ?: return null
         val body = buildJsonObject {
             put("action", "approach")
@@ -234,7 +235,7 @@ class AbeonaRepository(private val supabase: SupabaseClient) {
             put("from_id", leg.from.id)
             put("from_name", leg.from.name)
         }
-        return NexusJson.decodeFromString<ApproachResponse>(transit(body)).approach
+        return NexusJson.decodeFromString<ApproachResponse>(transit(body))
     }
 
     /** When each trip's replacement rides were last looked up again, in this process. */

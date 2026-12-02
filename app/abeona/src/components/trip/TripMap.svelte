@@ -1,180 +1,333 @@
 <script lang="ts">
+  /**
+   * The trip on a map (abeona-design.md §9, Map; tripmap.ts). Off the travel
+   * day the whole route. On it the route as the journey bar draws it,
+   * burgundy behind the traveller and muted ahead, the stops that matter now
+   * named, the traveller with a direction, and the train to catch on its way
+   * here; the small map frames what this moment is about. Full screen it
+   * follows the traveller until panned, frames the ride or the whole trip on
+   * request, names every stop, and a tapped stop shows its time and platform.
+   */
+  import { LocateFixed, X } from "lucide-svelte";
   import { cssColor } from "../../lib/basemap";
-  import { productFamily } from "../../lib/format";
-  import type { MapMarker } from "../../lib/progress";
-  import type { Leg } from "../../lib/transit";
+  import type { ApproachRun, Leg } from "../../lib/transit";
+  import { type LineKind, type MapMarkerInput, type MapMoment, type MapStop, type Point, tripMap } from "../../lib/tripmap";
   import MapFrame from "../MapFrame.svelte";
+  import PlatformBox from "../common/PlatformBox.svelte";
+  import ShiftedTime from "../common/ShiftedTime.svelte";
 
   interface Props {
     legs: Leg[];
+    /** The moment of the travel day; off it the overview. */
+    moment?: MapMoment;
+    /** The ride the day is about: on board, or the one to catch. */
+    legIndex?: number | null;
+    now?: number;
     /** The traveller on the map; moves without the trip being drawn again. */
-    marker?: MapMarker | null;
-    /** The ride to frame (the one on board) instead of the whole trip. */
-    focus?: Leg | null;
+    marker?: MapMarkerInput | null;
+    /** The train to catch's run up to the boarding stop (abeona-transit approach). */
+    approach?: ApproachRun | null;
+    /** Drawn muted under the legs: the trip, when the legs are an alternative to it. */
+    context?: Leg[];
     /** Added to the frame's own: the trip page makes it the full height of its pane in tray-table mode. */
     class?: string;
+    /** False: a still picture, never full screen. */
+    expandable?: boolean;
   }
 
-  let { legs, marker = null, focus = null, class: klass = "" }: Props = $props();
-  let markerLayer: import("leaflet").LayerGroup | null = null;
+  let {
+    legs,
+    moment = "overview",
+    legIndex = null,
+    now = Date.now(),
+    marker = null,
+    approach = null,
+    context = [],
+    class: klass = "",
+    expandable = true,
+  }: Props = $props();
+
+  const scene = $derived(tripMap({ legs, moment, legIndex, now, marker, approach }));
+  const live = $derived(moment !== "overview" && moment !== "arrived");
 
   let leaflet: typeof import("leaflet") | null = null;
   let map: import("leaflet").Map | null = null;
   let layer: import("leaflet").LayerGroup | null = null;
-  let bounds: import("leaflet").LatLngBounds | null = null;
+  let full = $state(false);
+  /** Full screen: what the camera keeps in view. "now" follows the moment until the map is panned. */
+  let view = $state<"now" | "ride" | "trip">("now");
+  let following = $state(true);
+  let selected = $state<MapStop | null>(null);
+  let zoom = $state(0);
 
-  /** The leg's line: its route, else straight through its stops. */
-  function pointsOf(leg: Leg): [number, number][] {
-    if (leg.polyline && leg.polyline.length > 1) return leg.polyline.map(([lon, lat]) => [lat, lon]);
-    const stops = [leg.from, ...leg.stopovers, leg.to];
-    return stops
-      .filter((s) => typeof s.lat === "number" && typeof s.lon === "number")
-      .map((s) => [s.lat as number, s.lon as number]);
+  /** One look for each kind of line (abeona-design.md §3: burgundy route, muted ahead, bad for what does not run). */
+  function lineStyle(kind: LineKind, estimated: boolean) {
+    const primary = cssColor("--color-primary", "#8c1d40");
+    const muted = cssColor("--ab-muted", "#6b5f57");
+    const ink = cssColor("--ab-ink", "#2a211c");
+    const bad = cssColor("--ab-bad", "#c4372b");
+    const dash = estimated ? "8 12" : undefined;
+    switch (kind) {
+      case "route":
+      case "travelled":
+        return { color: primary, weight: 5, opacity: 0.95, casing: !estimated, dashArray: dash };
+      case "ahead":
+        return { color: primary, weight: 5, opacity: 0.45, casing: !estimated, dashArray: dash };
+      case "later":
+        return { color: muted, weight: 4, opacity: 0.6, casing: false, dashArray: dash };
+      case "cancelled":
+        return { color: bad, weight: 5, opacity: 0.95, casing: !estimated, dashArray: dash };
+      case "approach":
+        return { color: muted, weight: 3, opacity: 0.8, casing: false, dashArray: "4 6" };
+      case "walk":
+        return { color: ink, weight: 3, opacity: 0.6, casing: false, dashArray: "2 8" };
+    }
   }
 
-  /** A ride with no route of its own, drawn straight through its stops: a guess, so dashed. */
-  function estimated(leg: Leg): boolean {
-    return leg.mode !== "walk" && !(leg.polyline && leg.polyline.length > 1);
+  /** An arrow pointing the way of travel, for the traveller and the train. */
+  function arrowIcon(L: typeof import("leaflet"), heading: number, color: string, faded: boolean) {
+    return L.divIcon({
+      className: "abeona-map-arrow",
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+      html: `<svg viewBox="0 0 44 44" width="44" height="44" style="transform: rotate(${heading}deg); opacity: ${faded ? 0.45 : 1}" aria-hidden="true"><path d="M22 2 L28 12 L16 12 Z" fill="${color}" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+    });
+  }
+
+  /** The train to catch: a badge (abeona-design.md §7), the train glyph in the muted ring of a part still ahead. */
+  function trainIcon(L: typeof import("leaflet")) {
+    const card = cssColor("--ab-card", "#ffffff");
+    const muted = cssColor("--ab-muted", "#6b5f57");
+    return L.divIcon({
+      className: "abeona-map-train",
+      iconSize: [30, 30],
+      iconAnchor: [15, 15],
+      html: `<span style="display:grid;place-items:center;width:30px;height:30px;border-radius:999px;background:${card};border:2px solid ${muted};box-shadow:0 2px 8px rgb(0 0 0 / .18)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="${muted}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.1V7a4 4 0 0 0 8 0V3.1"/><path d="m9 15-1-1"/><path d="m15 15 1-1"/><path d="M9 19c-2.8 0-5-2.2-5-5v-4a8 8 0 0 1 16 0v4c0 2.8-2.2 5-5 5Z"/><path d="m8 19-2 3"/><path d="m16 19 2 3"/></svg></span>`,
+    });
   }
 
   function draw() {
     const L = leaflet;
     if (!L || !map || !layer) return;
     layer.clearLayers();
-
-    // The route in the brand burgundy, stations in ink, what does not run in bad (abeona-design.md §3).
     const primary = cssColor("--color-primary", "#8c1d40");
     const ink = cssColor("--ab-ink", "#2a211c");
+    const muted = cssColor("--ab-muted", "#6b5f57");
     const card = cssColor("--ab-card", "#ffffff");
-    const bad = cssColor("--ab-bad", "#c4372b");
-    const drawn = L.latLngBounds([]);
+    const latLng = (p: Point): [number, number] => [p[1], p[0]];
 
-    for (const leg of legs) {
-      const pts = pointsOf(leg);
-      if (pts.length < 2) continue;
-      const family = productFamily(leg);
-      const color = family === "walk" ? ink : primary;
-      const guess = estimated(leg);
-      // A pale casing under each ride keeps it readable on any basemap; a
-      // dashed guess goes without, or the casing would fill its gaps.
-      if (family !== "walk" && !guess) {
-        L.polyline(pts, { color: card, weight: 9, opacity: 0.9, lineCap: "round", lineJoin: "round" }).addTo(layer);
-      }
+    // The trip under an alternative: muted, so the alternative stands out.
+    for (const leg of context) {
+      const pts = (leg.polyline && leg.polyline.length > 1 ? leg.polyline : []).map(latLng);
+      if (pts.length > 1) L.polyline(pts, { color: muted, weight: 3, opacity: 0.4, interactive: false }).addTo(layer);
+    }
+
+    for (const line of scene.lines) {
+      const style = lineStyle(line.kind, line.estimated);
+      const pts = line.points.map(latLng);
+      // A pale casing keeps a ride readable on any basemap; a dashed guess goes without, or the casing would fill its gaps.
+      if (style.casing) L.polyline(pts, { color: card, weight: style.weight + 4, opacity: 0.9, lineCap: "round", lineJoin: "round", interactive: false }).addTo(layer);
       L.polyline(pts, {
-        color: leg.cancelled ? bad : color,
-        weight: family === "walk" ? 3 : 5,
-        opacity: family === "walk" ? 0.6 : 0.95,
-        dashArray: family === "walk" ? "2 8" : guess ? "8 12" : undefined,
-        lineCap: guess ? "butt" : "round",
+        color: style.color,
+        weight: style.weight,
+        opacity: style.opacity,
+        dashArray: style.dashArray,
+        lineCap: style.dashArray ? "butt" : "round",
         lineJoin: "round",
+        interactive: false,
       }).addTo(layer);
-      pts.forEach((p) => drawn.extend(p));
-
-      for (const stop of leg.stopovers) {
-        if (typeof stop.lat !== "number" || typeof stop.lon !== "number") continue;
-        L.circleMarker([stop.lat, stop.lon], {
-          radius: 3,
-          color: ink,
-          weight: 2,
-          fillColor: card,
-          fillOpacity: 1,
-        })
-          .bindTooltip(stop.name, { direction: "top", offset: [0, -4] })
-          .addTo(layer);
-      }
     }
 
-    // Origin, changes and destination: bigger dots, the start in burgundy, the end in ink.
-    const rides = legs.filter((l) => l.mode !== "walk");
-    const ends = rides.flatMap((l, i) => {
-      const out: { lat: number | null; lon: number | null; name: string; kind: "start" | "change" | "end" }[] = [];
-      if (i === 0) out.push({ ...l.from, kind: "start" });
-      out.push({ ...l.to, kind: i === rides.length - 1 ? "end" : "change" });
-      return out;
-    });
-    for (const p of ends) {
-      if (typeof p.lat !== "number" || typeof p.lon !== "number") continue;
-      L.circleMarker([p.lat, p.lon], {
-        radius: p.kind === "change" ? 6 : 8,
-        color: p.kind === "change" ? ink : card,
-        weight: 3,
-        fillColor: p.kind === "start" ? primary : p.kind === "end" ? ink : card,
+    // Stops: ends and changes larger, highlighted ones ringed in burgundy, passed ones muted.
+    for (const stop of scene.stops) {
+      const big = stop.role !== "stop";
+      const ring = stop.highlight ? primary : stop.passed ? muted : ink;
+      const dot = L.circleMarker([stop.lat, stop.lon], {
+        radius: stop.highlight ? 8 : big ? 6 : 3.5,
+        color: ring,
+        weight: big || stop.highlight ? 3 : 2,
+        fillColor: stop.role === "end" && !stop.passed ? ink : card,
         fillOpacity: 1,
-      })
-        .bindTooltip(p.name, { direction: "top", offset: [0, -6], className: "abeona-map-label" })
-        .addTo(layer);
-      drawn.extend([p.lat, p.lon]);
+        opacity: stop.passed ? 0.7 : 1,
+      });
+      // Named: what matters now on the small map; every stop full screen, the passed-by ones once zoomed in.
+      const named = stop.named || (full && (big || zoom >= 10));
+      if (named) {
+        dot.bindTooltip(stop.name, {
+          permanent: true,
+          direction: "top",
+          offset: [0, big || stop.highlight ? -8 : -4],
+          className: `abeona-map-label${stop.highlight ? " abeona-map-label-strong" : ""}${stop.passed ? " abeona-map-label-passed" : ""}`,
+        });
+      }
+      dot.on("click", () => {
+        if (full) selected = stop;
+      });
+      dot.addTo(layer);
     }
 
-    // Only the first drawing moves the camera: a live redraw keeps where the
-    // user panned to.
-    const first = bounds === null;
-    bounds = drawn.isValid() ? drawn : null;
-    if (first) fit();
-  }
+    // The train to catch, on its way here.
+    if (scene.train) {
+      L.marker([scene.train.lat, scene.train.lon], { icon: trainIcon(L), keyboard: false, zIndexOffset: 500 })
+        .bindTooltip("Your train", { direction: "top", offset: [0, -14], className: "abeona-map-label" })
+        .addTo(layer);
+    }
 
-  /** The ride in focus and the traveller on it, else the whole trip. */
-  function frame(): import("leaflet").LatLngBounds | null {
-    const L = leaflet;
-    if (!L) return bounds;
-    const pts = focus ? pointsOf(focus) : [];
-    if (pts.length < 2) return bounds;
-    const b = L.latLngBounds(pts);
-    if (marker) b.extend([marker.lat, marker.lon]);
-    return b;
-  }
-
-  function fit() {
-    const b = frame();
-    if (map && b) map.fitBounds(b, { padding: [36, 36], maxZoom: 13 });
-  }
-
-  function drawMarker() {
-    const L = leaflet;
-    if (!L || !map || !markerLayer) return;
-    markerLayer.clearLayers();
-    if (!marker) return;
-    const primary = cssColor("--color-primary", "#8c1d40");
-    const card = cssColor("--ab-card", "#ffffff");
-    const at: [number, number] = [marker.lat, marker.lon];
-    L.circleMarker(at, { radius: 18, stroke: false, fillColor: primary, fillOpacity: 0.22, interactive: false }).addTo(markerLayer);
-    L.circleMarker(at, {
-      radius: 8,
-      color: marker.kind === "timetable" ? primary : card,
-      weight: 3,
-      fillColor: marker.kind === "timetable" ? card : primary,
-      fillOpacity: 1,
-    })
-      .bindTooltip(marker.kind === "timetable" ? "Where the timetable puts your train" : "You are here", {
-        direction: "top",
-        offset: [0, -8],
-        className: "abeona-map-label",
+    // The traveller: accuracy, halo, direction, dot (hollow when it is only the timetable's estimate); faded once stale.
+    const m = scene.marker;
+    if (m) {
+      const at: [number, number] = [m.lat, m.lon];
+      const fade = m.stale ? 0.45 : 1;
+      if (m.accuracy && m.accuracy > 25) {
+        L.circle(at, { radius: m.accuracy, color: primary, weight: 1, opacity: 0.3 * fade, fillColor: primary, fillOpacity: 0.08 * fade, interactive: false }).addTo(layer);
+      }
+      L.circleMarker(at, { radius: 18, stroke: false, fillColor: primary, fillOpacity: 0.22 * fade, interactive: false }).addTo(layer);
+      if (m.heading !== null) {
+        L.marker(at, { icon: arrowIcon(L, m.heading, primary, m.stale), interactive: false, keyboard: false, zIndexOffset: 900 }).addTo(layer);
+      }
+      L.circleMarker(at, {
+        radius: 8,
+        color: m.kind === "timetable" ? primary : card,
+        weight: 3,
+        opacity: fade,
+        fillColor: m.kind === "timetable" ? card : primary,
+        fillOpacity: fade,
       })
-      .addTo(markerLayer);
-    // Follow the traveller when they leave the view.
-    if (!map.getBounds().pad(-0.1).contains(at)) fit();
+        .bindTooltip(
+          m.kind === "timetable" ? "Where the timetable puts your train" : m.stale ? "You were here a few minutes ago" : "You are here",
+          { direction: "top", offset: [0, -8], className: "abeona-map-label" },
+        )
+        .addTo(layer);
+    }
+  }
+
+  /** What the camera keeps in view: the moment's frame, the ride, or the trip. */
+  function target(): Point[] {
+    if (!full || view === "now") return live ? scene.frame : scene.whole;
+    return view === "ride" ? scene.ride : scene.whole;
+  }
+
+  let lastKey = "";
+  function fit(force = true) {
+    const L = leaflet;
+    if (!L || !map) return;
+    const pts = target();
+    if (pts.length === 0) return;
+    // The same view, give or take 100 m: leave the camera be.
+    const key = `${full}|${view}|${pts.map((p) => `${p[0].toFixed(3)},${p[1].toFixed(3)}`).join(";")}`;
+    if (!force && key === lastKey) return;
+    lastKey = key;
+    if (pts.length === 1) {
+      map.setView([pts[0][1], pts[0][0]], 15, { animate: !force });
+    } else {
+      map.fitBounds(L.latLngBounds(pts.map((p) => [p[1], p[0]] as [number, number])), {
+        padding: full ? [72, 72] : [36, 36],
+        maxZoom: 15,
+        animate: !force,
+      });
+    }
   }
 
   function ready(L: typeof import("leaflet"), created: import("leaflet").Map) {
     leaflet = L;
     map = created;
     layer = L.layerGroup().addTo(created);
-    markerLayer = L.layerGroup().addTo(created);
+    zoom = created.getZoom();
+    created.on("zoomend", () => (zoom = created.getZoom()));
+    // A pan or pinch by hand stops following, until "Back to now".
+    created.on("dragstart", () => {
+      if (full) following = false;
+    });
     draw();
-    drawMarker();
+    fit();
   }
 
   $effect(() => {
-    // Redraw when live values change the legs (cancellations).
-    void legs;
+    // Redraw when the scene, the full-screen state or the zoom changes the names shown.
+    void scene;
+    void full;
+    void zoom;
     draw();
   });
 
   $effect(() => {
-    void marker;
-    void focus;
-    drawMarker();
+    // The camera follows the moment, on the small map always and full screen while following.
+    void scene;
+    void view;
+    if (full && !following) return;
+    fit(false);
   });
+
+  $effect(() => {
+    // Opening or closing starts again from the moment.
+    if (!full) {
+      selected = null;
+      view = "now";
+    }
+    following = true;
+  });
+
+  function choose(next: "now" | "ride" | "trip") {
+    view = next;
+    following = true;
+    fit(false);
+  }
 </script>
 
-<MapFrame class="h-72 rounded-3xl shadow-card sm:h-80 {klass}" label="the trip's map" onready={ready} {fit} />
+<MapFrame class="h-72 rounded-3xl shadow-card sm:h-80 {klass}" label="the trip's map" onready={ready} fit={() => fit(true)} bind:full {expandable}>
+  {#snippet controls()}
+    <div class="absolute right-4 top-4 z-[1001] flex flex-col items-end gap-2" style="margin-top: env(safe-area-inset-top)">
+      <div class="join rounded-full bg-card shadow-card" role="group" aria-label="What the map shows">
+        {#if live}
+          <button type="button" class="btn join-item btn-sm rounded-l-full {view === 'now' ? 'btn-primary' : 'btn-ghost'}" aria-pressed={view === "now"} onclick={() => choose("now")}>Now</button>
+          <button type="button" class="btn join-item btn-sm {view === 'ride' ? 'btn-primary' : 'btn-ghost'}" aria-pressed={view === "ride"} onclick={() => choose("ride")}>This ride</button>
+        {/if}
+        <button type="button" class="btn join-item btn-sm rounded-r-full {live ? '' : 'rounded-l-full'} {view === 'trip' || (!live && view === 'now') ? 'btn-primary' : 'btn-ghost'}" aria-pressed={view === "trip"} onclick={() => choose("trip")}>Whole trip</button>
+      </div>
+      {#if !following}
+        <button type="button" class="btn btn-sm rounded-full bg-card shadow-card" onclick={() => choose(view)}>
+          <LocateFixed class="h-4 w-4" aria-hidden="true" /> {view === "now" && live ? "Back to now" : "Recentre"}
+        </button>
+      {/if}
+    </div>
+    {#if selected}
+      <!-- A tapped stop: its time and platform, in the row grid. -->
+      <div class="absolute inset-x-4 bottom-4 z-[1001] rounded-3xl bg-card p-4 shadow-card sm:left-auto sm:w-96" style="margin-bottom: env(safe-area-inset-bottom)" role="dialog" aria-label={selected.name}>
+        <div class="flex items-center gap-3">
+          <span class="t-title w-14 shrink-0 tabular text-ink">
+            {#if selected.planned || selected.current}
+              <ShiftedTime planned={selected.planned} current={selected.current} />
+            {/if}
+          </span>
+          <div class="min-w-0 flex-1">
+            <p class="t-title truncate text-ink">{selected.name}</p>
+            {#if selected.stopsAway !== null}
+              <p class="t-meta">{selected.stopsAway === 1 ? "Next stop" : `${selected.stopsAway} stops`}</p>
+            {:else if selected.passed}
+              <p class="t-meta">Passed</p>
+            {/if}
+          </div>
+          {#if selected.platform || selected.plannedPlatform}
+            <PlatformBox planned={selected.plannedPlatform} current={selected.platform} />
+          {/if}
+          <button type="button" class="btn btn-ghost btn-circle btn-sm" aria-label="Close" onclick={() => (selected = null)}><X class="h-5 w-5" /></button>
+        </div>
+      </div>
+    {/if}
+  {/snippet}
+</MapFrame>
+
+<style>
+  :global(.abeona-map-arrow),
+  :global(.abeona-map-train) {
+    background: none;
+    border: none;
+  }
+  :global(.abeona-map-label-strong) {
+    color: var(--color-primary-content) !important;
+    background: var(--color-primary) !important;
+  }
+  :global(.abeona-map-label-passed) {
+    opacity: 0.7;
+  }
+</style>

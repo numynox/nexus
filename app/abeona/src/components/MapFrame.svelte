@@ -8,7 +8,7 @@
    */
   import "leaflet/dist/leaflet.css";
   import { Maximize2, X } from "lucide-svelte";
-  import { onMount } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import { basemap, isDarkTheme } from "../lib/basemap";
 
   type Leaflet = typeof import("leaflet");
@@ -22,12 +22,17 @@
     onready: (L: Leaflet, map: import("leaflet").Map) => void;
     /** Fit the camera to what is drawn; called again after each resize. */
     fit: () => void;
+    /** Full screen or not; bind to know (the trip map names every stop full screen). */
+    full?: boolean;
+    /** Over the full-screen map: the trip map's view buttons and stop sheet. */
+    controls?: Snippet;
+    /** False: a still picture that never opens full screen (the alternatives sheet's preview). */
+    expandable?: boolean;
   }
 
-  let { class: frameClass = "", label, onready, fit }: Props = $props();
+  let { class: frameClass = "", label, onready, fit, full = $bindable(false), controls, expandable = true }: Props = $props();
 
   let container: HTMLDivElement | undefined = $state();
-  let full = $state(false);
   let map: import("leaflet").Map | null = null;
   let zoom: import("leaflet").Control.Zoom | null = null;
 
@@ -132,7 +137,8 @@
     >
       <X class="h-5 w-5" />
     </button>
-  {:else}
+    {@render controls?.()}
+  {:else if expandable}
     <!-- Over the map, which would otherwise take the touch itself. -->
     <button type="button" class="absolute inset-0 z-[500] cursor-zoom-in" aria-label={`Open ${label} full screen`} onclick={open}>
       <span class="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-card/90 text-ink shadow-card">

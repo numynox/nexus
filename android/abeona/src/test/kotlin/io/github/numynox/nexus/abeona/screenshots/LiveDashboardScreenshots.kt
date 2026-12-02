@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.numynox.nexus.abeona.data.Approach
+import io.github.numynox.nexus.abeona.domain.ApproachRun
 import io.github.numynox.nexus.abeona.data.FareType
 import io.github.numynox.nexus.abeona.data.Leg
 import io.github.numynox.nexus.abeona.data.LegMode
@@ -90,6 +91,8 @@ class LiveDashboardScreenshots {
         tap: List<String> = emptyList(),
         /** While waiting for the train: where it is on its way here. */
         approach: Approach? = null,
+        /** Its run here, for the map: the stops it calls at on the way. */
+        run: ApproachRun? = null,
         /** The text size the phone asks for: 2 is Android's largest. */
         fontScale: Float = 1f,
     ) {
@@ -119,6 +122,7 @@ class LiveDashboardScreenshots {
                             view, Modifier.fillMaxWidth(), onAlternatives = {}, onUseLocation = {}, status = status, approach = approach, lifted = lifted,
                             onBackToPlan = if (booked.followsReplacement) ({}) else null,
                             showMap = fontScale == 1f,
+                            approachRun = run,
                         )
                     }
                 }
@@ -175,7 +179,18 @@ class LiveDashboardScreenshots {
         onboard = OnboardStatus("ICE Portal", "ICE", "25", 247.0, 49.94, 9.50, "Würzburg Hbf", at(75), "4", at(46)),
     )
 
-    @Test fun changing() = shot("59f-live-changing", "Changing at Würzburg", 77, approach = Approach("Karlstadt(Main)", "at", 2))
+    @Test fun changing() = shot(
+        "59f-live-changing", "Changing at Würzburg · the RE 10 on its way", 77,
+        approach = Approach("Karlstadt(Main)", "left", 1),
+        run = ApproachRun(
+            listOf(
+                Stopover("gem", "Gemünden(Main)", 50.0494, 9.7046, iso(62), iso(62), iso(63), iso(63)),
+                Stopover("kar", "Karlstadt(Main)", 49.9605, 9.7720, iso(72), iso(72), iso(73), iso(73)),
+                Stopover("wue", "Würzburg Hbf", 49.8018, 9.9355, iso(80), iso(80), iso(81), iso(81)),
+            ),
+            null,
+        ),
+    )
 
     @Test fun lastRide() = shot("59g-live-last-ride", "The last ride, standing at Schweinfurt", 128)
 

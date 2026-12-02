@@ -3,6 +3,7 @@
 // counts by a realtime time the provider reports, never by the timetable.
 
 import type { Stopover } from "./contract.ts";
+import { cutBetween } from "./polyline.ts";
 
 export interface Approach {
   /** The stop the train is at or last left. */
@@ -39,4 +40,41 @@ export function approachOf(stops: Stopover[], board: number, now: number): Appro
   if (!found) return null;
   const away = stops.slice(found.i + 1, board + 1).filter((s) => !s.cancelled).length;
   return { stop: stops[found.i].name, state: found.state, stops_away: away };
+}
+
+/**
+ * The stretch of the train's run the map draws while it comes: from the stop
+ * before the one it last left (by its live time, else the timetable) to the
+ * boarding stop, with its line. The clients place the train on it by time
+ * and distance, as they do on board (RideProgress). Null when the run starts
+ * at the boarding stop.
+ */
+export interface ApproachRun {
+  stops: Stopover[];
+  /** [[lon, lat], …] from the first of [stops] to the boarding stop; null without a route. */
+  polyline: [number, number][] | null;
+}
+
+export function approachRunOf(
+  stops: Stopover[],
+  board: number,
+  now: number,
+  line: [number, number][] | null,
+): ApproachRun | null {
+  if (board <= 0 || board >= stops.length) return null;
+  let left = 0;
+  for (let i = 0; i < board; i++) {
+    const s = stops[i];
+    if (s.cancelled) continue;
+    if (at(s.departure ?? s.planned_departure) <= now) left = i;
+  }
+  const start = Math.max(0, left - 1);
+  const run = stops.slice(start, board + 1);
+  const from = run[0];
+  const to = run[run.length - 1];
+  const cut = line && typeof from.lat === "number" && typeof from.lon === "number" &&
+      typeof to.lat === "number" && typeof to.lon === "number"
+    ? cutBetween(line, [from.lon, from.lat], [to.lon, to.lat])
+    : null;
+  return { stops: run, polyline: cut };
 }

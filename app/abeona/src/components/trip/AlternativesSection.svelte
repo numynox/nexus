@@ -16,6 +16,7 @@
   import PlatformBox from "../common/PlatformBox.svelte";
   import ShiftedTime from "../common/ShiftedTime.svelte";
   import StatusChip from "../common/StatusChip.svelte";
+  import TripMap from "./TripMap.svelte";
 
   interface Props {
     trip: Trip;
@@ -64,6 +65,9 @@
   let searchedFrom = $state<string | null>(null);
   let lastKey: string | null = null;
   let sheet: HTMLDialogElement | undefined = $state();
+  /** The connection drawn on the sheet's map: tapped in the list, else the first. */
+  let previewed = $state(0);
+  const preview = $derived(alternatives?.[previewed] ?? alternatives?.[0] ?? null);
 
   const headline = $derived.by(() => {
     switch (reason) {
@@ -95,6 +99,7 @@
     try {
       const result = await fetchAlternatives(trip, origin, origin.time, connectionMissed);
       alternatives = result.alternatives;
+      previewed = 0;
       allowance = result.allowance;
       searchedFrom = `${origin.name}, ${formatTime(origin.time)}`;
     } catch (e) {
@@ -142,19 +147,24 @@
         {#if alternatives.length === 0}
           <p class="t-body mt-3 text-muted">No connections found from here. DB Navigator may know more.</p>
         {:else}
+          {#if preview}
+            <!-- Where the connection goes, over the trip in muted: via which city, at a glance. -->
+            <TripMap legs={preview.legs} context={trip.legs} expandable={false} class="mt-3 !h-40 sm:!h-44" />
+          {/if}
           <ul class="mt-2 divide-y divide-line">
             {#each alternatives as alt, i (i)}
               {@const s = summarise(alt.legs)}
               {@const first = s.rides[0]}
-              <li class="py-2">
-                <div class="flex items-center gap-2">
+              <!-- A tap on the row draws it on the map; "Take" takes it. -->
+              <li class="-mx-2 rounded-2xl px-2 py-2 {i === previewed ? 'bg-well' : ''}" aria-current={i === previewed ? "true" : undefined}>
+                <button type="button" class="flex w-full items-center gap-2 text-left" title="Show on the map" aria-pressed={i === previewed} onclick={() => (previewed = i)}>
                   <span class="t-title inline-flex items-baseline gap-1.5 text-ink">
                     <ShiftedTime planned={s.departure.planned} current={s.departure.current} block={false} cancelled={s.cancelled} />
                     <span class="text-muted" aria-label="to">→</span>
                     <ShiftedTime planned={s.arrival.planned} current={s.arrival.current} block={false} cancelled={s.cancelled} />
                   </span>
                   <StatusChip tone={meta[alt.validity].tone} icon={meta[alt.validity].icon} label={meta[alt.validity].short} title={meta[alt.validity].label} class="ml-auto" />
-                </div>
+                </button>
                 <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                   <Fact icon={Clock} label="Duration" value={formatDuration(s.plannedMinutes)} />
                   <Fact icon={ArrowRightLeft} label={s.changes === 0 ? "Direct, changes" : "Changes"} value={s.changes} />
@@ -164,7 +174,7 @@
                   <span class="t-meta min-w-0 truncate">{s.departure.name}</span>
                   {#if first}<PlatformBox planned={first.from.planned_platform} current={first.from.platform} />{/if}
                   {#if onTake}
-                    <button class="btn btn-sm ml-auto rounded-full {alt.validity === 'valid' ? 'btn-primary' : 'btn-ghost border border-line text-ink'}" onclick={() => choose(alt)}>
+                    <button class="btn btn-sm ml-auto rounded-full {alt.validity === 'valid' ? 'btn-primary' : 'btn-ghost border border-line text-ink'}" onclick={(e) => { e.stopPropagation(); choose(alt); }}>
                       {alt.validity === "valid" ? "Take" : "Take anyway…"}
                     </button>
                   {/if}

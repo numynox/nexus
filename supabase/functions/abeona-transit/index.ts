@@ -165,12 +165,11 @@ Deno.serve(async (req) => {
         if (!isId(request.trip_ref) || typeof request.from_name !== "string" || request.from_name.length > 300) {
           return json({ error: "trip_ref and from_name are required" }, 400);
         }
-        const approach = await transitous.approachLeg({
+        return json(await transitous.approachLeg({
           trip_ref: request.trip_ref,
           from_id: isId(request.from_id) ? request.from_id : null,
           from_name: request.from_name,
-        });
-        return json({ approach });
+        }));
       }
 
       default:
