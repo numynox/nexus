@@ -76,7 +76,7 @@ fun compactText(info: List<String>, freshness: String?): CompactText {
 /** What a piece of the journey bar is: a ride (the brand), or a change in its confidence's status colour. */
 /**
  * A stretch's colour: a ride in the brand, [Delayed] in `watch`, a ride that
- * does not run in `bad`; a change is a [Gap], drawn transparent. A point is
+ * does not run in `bad`; a change is a [Gap], drawn as faint as Android allows. A point is
  * only ever [Bad]: a change at risk or impossible.
  */
 enum class BarTone { Ride, Delayed, Bad, Gap }

@@ -236,13 +236,22 @@ object LiveCompanion {
             .build()
     }
 
-    /** A bar's colour: the brand for a ride, `watch` delayed, `bad` cancelled or a warning, a change transparent (values-night has the dark theme's). */
-    private fun barColour(context: Context, tone: BarTone): Int = when (tone) {
-        BarTone.Gap -> android.graphics.Color.TRANSPARENT
-        BarTone.Ride -> ContextCompat.getColor(context, R.color.abeona_bar_ride)
-        BarTone.Delayed -> ContextCompat.getColor(context, R.color.abeona_bar_watch)
-        BarTone.Bad -> ContextCompat.getColor(context, R.color.abeona_bar_bad)
-    }
+    /**
+     * A bar's colour: the brand for a ride, `watch` delayed, `bad` cancelled or
+     * a warning, a change the faintest grey (values-night has the dark theme's).
+     * Android allows no transparent segment: it draws one in its default
+     * colour, and lightens or darkens every colour to a 1.3:1 contrast with
+     * the shade, so the gap's grey ends up just visible.
+     */
+    private fun barColour(context: Context, tone: BarTone): Int = ContextCompat.getColor(
+        context,
+        when (tone) {
+            BarTone.Gap -> R.color.abeona_bar_gap
+            BarTone.Ride -> R.color.abeona_bar_ride
+            BarTone.Delayed -> R.color.abeona_bar_watch
+            BarTone.Bad -> R.color.abeona_bar_bad
+        },
+    )
 
     /**
      * The journey as Android 16's progress bar ([JourneyBar]): the rides as

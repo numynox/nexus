@@ -16,7 +16,9 @@ The bar measures minutes from the first departure:
 - **A ride is a solid segment as long as it takes**, by the expected times. It
   is in the brand colour, `watch` when it is at least 5 minutes late leaving
   or arriving (the delay alerts' default), and `bad` when it does not run.
-- **A change is a gap as long as the wait**: a transparent segment. A change
+- **A change is a gap as long as the wait**: a segment in the faintest grey.
+  Android allows no transparent segment: it draws one in its default colour,
+  and lightens or darkens every colour to a 1.3:1 contrast with the shade. A change
   at risk or impossible gets a red point in the middle of its gap, or on the
   boundary when the wait is zero or negative. Safe and tight changes get no
   mark.

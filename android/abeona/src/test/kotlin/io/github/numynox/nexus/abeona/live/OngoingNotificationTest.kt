@@ -70,7 +70,7 @@ class OngoingNotificationTest {
 
     /**
      * Android 16's Live Update: the journey in minutes, the rides as segments
-     * and the change a transparent gap, no end icon, and the text under the
+     * and the change a faint grey gap, no end icon, and the text under the
      * title in two lines. The
      * header says only how fresh, when it is not live: a promoted Live
      * Update does not show it.
@@ -94,7 +94,7 @@ class OngoingNotificationTest {
         assertNull("live: nothing in the header", live.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
         val style = Notification.Builder.recoverBuilder(context, live).style as Notification.ProgressStyle
         assertEquals(listOf(40, 8, 72), style.progressSegments.map { it.length })
-        assertEquals(android.graphics.Color.TRANSPARENT, style.progressSegments[1].color)
+        assertEquals(context.getColor(io.github.numynox.nexus.abeona.R.color.abeona_bar_gap), style.progressSegments[1].color)
         assertEquals(listOf(44), style.progressPoints.map { it.position })
         assertEquals(20, style.progress)
         assertNull("no start or end icon", style.progressEndIcon)
