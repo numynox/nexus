@@ -603,13 +603,14 @@ private fun RouteMap(
 private fun MapOverlay(scene: MapScene, full: Boolean, camera: CameraPosition, place: (Double, Double) -> PointF) {
     val density = LocalDensity.current
     val zoom = camera.zoom
+    val inset = with(density) { 6.dp.roundToPx() }
     Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
         scene.stops.forEach { stop ->
             val big = stop.role != StopRole.Stop
             if (!(stop.named || (full && (big || zoom >= 10.0)))) return@forEach
             val at = place(stop.lat, stop.lon)
             val gap = with(density) { (if (big || stop.highlight != null) 12.dp else 8.dp).roundToPx() }
-            StopLabel(stop, Modifier.above(at, gap))
+            StopLabel(stop, Modifier.above(at, gap, inset))
         }
         scene.marker?.let { m ->
             m.heading?.let { heading ->
@@ -624,10 +625,25 @@ private fun MapOverlay(scene: MapScene, full: Boolean, camera: CameraPosition, p
     }
 }
 
-/** Places a child with its bottom centre [gap] px above [at]. */
-private fun Modifier.above(at: PointF, gap: Int) = layout { measurable, constraints ->
+/**
+ * Places a child with its bottom centre [gap] px above [at], kept [inset] px
+ * inside the map: a stop near a side gets its name shifted inwards, one near
+ * the top gets it below. A stop out of view keeps its name out of view too.
+ */
+private fun Modifier.above(at: PointF, gap: Int, inset: Int) = layout { measurable, constraints ->
     val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-    layout(0, 0) { p.place(at.x.roundToInt() - p.width / 2, at.y.roundToInt() - p.height - gap) }
+    val width = constraints.maxWidth
+    val height = constraints.maxHeight
+    val x = at.x.roundToInt()
+    val y = at.y.roundToInt()
+    val inView = x in 0..width && y in 0..height
+    var left = x - p.width / 2
+    var top = y - p.height - gap
+    if (inView) {
+        left = left.coerceIn(inset, maxOf(inset, width - inset - p.width))
+        if (top < inset) top = y + gap
+    }
+    layout(0, 0) { p.place(left, top) }
 }
 
 /** Places a child of [size] px centred on [at]. */
@@ -809,9 +825,13 @@ private fun SchematicTripMap(scene: MapScene, context: List<Leg>, modifier: Modi
             val text = measurer.measure(stop.name, TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (strong) strongText else ink))
             val w = text.size.width + 20.dp.toPx()
             val h = text.size.height + 4.dp.toPx()
-            val top = c.y - (if (big || strong) 12 else 8).dp.toPx() - h
-            drawRoundRect(if (strong) ride else labelBg, topLeft = Offset(c.x - w / 2, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
-            drawText(text, topLeft = Offset(c.x - text.size.width / 2, top + 2.dp.toPx()))
+            val gap = (if (big || strong) 12 else 8).dp.toPx()
+            // Kept inside the frame, as the overlay keeps them: shifted in from a side, below the stop at the top.
+            val inset = 6.dp.toPx()
+            val left = (c.x - w / 2).coerceIn(inset, maxOf(inset, size.width - inset - w))
+            val top = (c.y - gap - h).let { if (it < inset) c.y + gap else it }
+            drawRoundRect(if (strong) ride else labelBg, topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
+            drawText(text, topLeft = Offset(left + 10.dp.toPx(), top + 2.dp.toPx()))
         }
     }
 }
