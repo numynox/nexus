@@ -131,7 +131,7 @@ On the travel day the map speaks the journey bar's language (`decisions/2026-12-
 
 - **Lines.** Burgundy behind the traveller, faded burgundy ahead on the current ride, muted for the rides after it, `bad` for one that does not run. A walk is dashed `outline`. The train to catch on its way here is muted and dashed. A ride without a route of its own is dashed too.
 - **Stations.** White with an ink ring, the destination filled ink, passed stops muted. The stop that matters now (next, get off, board) is larger with a burgundy ring and a burgundy label.
-- **Labels.** The small map names only the stops that matter now; full screen names the big stops always and every stop from zoom 10.
+- **Labels.** The small map names only the stops that matter now; full screen names the big stops always and every stop from zoom 10. A name sits above its stop and stays inside the map: shifted in from a side, below the stop at the top edge.
 - **The traveller.** A burgundy dot with a white rim and halo, an arrow for the heading along the route, the fix's accuracy as a faint circle. It fades after 2 minutes without news and is hollow when only the timetable places it.
 - **The train to catch.** A muted ring badge with the train glyph, placed by timetable and distance.
 - **Framing.** The small map frames the moment. Before leaving and at the station it shows the station, the train and the traveller. On board, here and the next stop, plus the stop to get off at within 30 minutes. While changing, both stations and the train. Otherwise the whole trip.
