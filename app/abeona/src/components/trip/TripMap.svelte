@@ -204,7 +204,7 @@
 
   /**
    * Keeps every name inside the map, as the Android overlay does: one near a
-   * side is shifted inwards, one near the top goes below its point. A point
+   * side is shifted inwards, one cut off at the top goes below its point. A point
    * out of view keeps its name out of view too. Uses the CSS translate
    * property, which Leaflet's own transform and margin leave alone.
    */
@@ -224,8 +224,8 @@
       const left = r.left - box.left;
       const top = r.top - box.top;
       const dx = Math.min(Math.max(left, inset), Math.max(inset, box.width - inset - r.width)) - left;
-      // Below the point by as much as it sat above it.
-      const dy = top < inset ? at.y + (at.y - (top + r.height)) - top : 0;
+      // Below the point, by as much as it sat above it, only when above would be cut off.
+      const dy = top < 0 ? at.y + (at.y - (top + r.height)) - top : 0;
       if (dx !== 0 || dy !== 0) el.style.translate = `${Math.round(dx)}px ${Math.round(dy)}px`;
     });
   }

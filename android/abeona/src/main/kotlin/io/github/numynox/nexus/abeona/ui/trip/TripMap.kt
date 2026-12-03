@@ -627,8 +627,8 @@ private fun MapOverlay(scene: MapScene, full: Boolean, camera: CameraPosition, p
 
 /**
  * Places a child with its bottom centre [gap] px above [at], kept [inset] px
- * inside the map: a stop near a side gets its name shifted inwards, one near
- * the top gets it below. A stop out of view keeps its name out of view too.
+ * inside the map: a stop near a side gets its name shifted inwards, one whose
+ * name would be cut off at the top gets it below. A stop out of view keeps its name out of view too.
  */
 private fun Modifier.above(at: PointF, gap: Int, inset: Int) = layout { measurable, constraints ->
     val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
@@ -641,7 +641,8 @@ private fun Modifier.above(at: PointF, gap: Int, inset: Int) = layout { measurab
     var top = y - p.height - gap
     if (inView) {
         left = left.coerceIn(inset, maxOf(inset, width - inset - p.width))
-        if (top < inset) top = y + gap
+        // Below only when above would be cut off: a name that fits stays where it is read best.
+        if (top < 0) top = y + gap
     }
     layout(0, 0) { p.place(left, top) }
 }
@@ -829,7 +830,7 @@ private fun SchematicTripMap(scene: MapScene, context: List<Leg>, modifier: Modi
             // Kept inside the frame, as the overlay keeps them: shifted in from a side, below the stop at the top.
             val inset = 6.dp.toPx()
             val left = (c.x - w / 2).coerceIn(inset, maxOf(inset, size.width - inset - w))
-            val top = (c.y - gap - h).let { if (it < inset) c.y + gap else it }
+            val top = (c.y - gap - h).let { if (it < 0f) c.y + gap else it }
             drawRoundRect(if (strong) ride else labelBg, topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
             drawText(text, topLeft = Offset(left + 10.dp.toPx(), top + 2.dp.toPx()))
         }
