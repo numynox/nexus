@@ -280,11 +280,11 @@ class CompanionTextTest {
         val last = companionStatus(trip, t0.plusSeconds(60 * 60), signals = TravelSignals(onboardLegIndex = 1), onboard = portal)
         assertEquals(listOf("Würzburg Hbf", "247 km/h"), last.info)
         assertEquals(CompactText("Würzburg Hbf\n247 km/h", null), last.compact(null))
-        // With a stop on the way and the train's Wi-Fi: the change, then the next stop and the speed on one line.
+        // With a stop on the way and the train's Wi-Fi: the change, then the speed and the next stop on one line.
         val stopping = trip.copy(legs = listOf(trip.legs[0].copy(stopovers = listOf(Stopover("r", "Rüsselsheim", plannedArrival = at(15), plannedDeparture = at(16)))), trip.legs[1]))
         val re = OnboardStatus("Railnet", "RE", "4", 160.0, null, null, "Rüsselsheim", null, null, t0)
         assertEquals(
-            CompactText("Frankfurt Hbf → ICE 25 · Pl. 7 · 8 min\nNext: Rüsselsheim 08:15 · 160 km/h", null),
+            CompactText("Frankfurt Hbf → ICE 25 · Pl. 7 · 8 min\n160 km/h · Next: Rüsselsheim 08:15", null),
             companionStatus(stopping, t0.plusSeconds(10 * 60), signals = TravelSignals(onboardLegIndex = 0), onboard = re).compact(null),
         )
         // Changing: the margin, the seat.
