@@ -131,11 +131,11 @@ On the travel day the map speaks the journey bar's language (`decisions/2026-12-
 
 - **Lines.** Burgundy behind the traveller, faded burgundy ahead on the current ride, muted for the rides after it, `bad` for one that does not run. A walk is dashed `outline`. The train to catch on its way here is muted and dashed. A ride without a route of its own is dashed too.
 - **Stations.** White with an ink ring, the destination filled ink, passed stops muted. The stop that matters now (next, get off, board) is larger with a burgundy ring and a burgundy label.
-- **Labels.** The small map names only the stops that matter now; full screen names the big stops always and every stop from zoom 10.
+- **Labels.** The small map names only the stops that matter now; full screen names the big stops always and every stop from zoom 10. A name sits above its stop and stays inside the map: shifted in from a side, below the stop when the top edge would cut it.
 - **The traveller.** A burgundy dot with a white rim and halo, an arrow for the heading along the route, the fix's accuracy as a faint circle. It fades after 2 minutes without news and is hollow when only the timetable places it.
 - **The train to catch.** A muted ring badge with the train glyph, placed by timetable and distance.
-- **Framing.** The small map frames the moment. Before leaving and at the station it shows the station, the train and the traveller. On board, here and the next stop, plus the stop to get off at within 30 minutes. While changing, both stations and the train. Otherwise the whole trip.
-- **Full screen.** Now / This ride / Whole trip as a `Segmented` row at the top right. The map follows until panned, then "Back to now" (or "Recentre") brings it back. A tapped stop opens a sheet with its time, name, "Next stop" / "n stops" / "Passed", and its `PlatformBox`.
+- **Framing.** The small map frames the moment. Before leaving and at the station it shows the station, the train and the traveller. On board, the whole ride. While changing, both stations and the train. Otherwise the whole trip.
+- **Full screen.** Now / This ride / Whole trip as a `Segmented` row at the top right. "Now" frames the moment as the small map does, except on board, where it is close up on here and the next stop, plus the stop to get off at within 30 minutes. The map follows until panned, then "Back to now" (or "Recentre") brings it back. A tapped stop opens a sheet with its time, name, "Next stop" / "n stops" / "Passed", and its `PlatformBox`.
 
 Shapes: card 24, inset 16, line chip and platform box 8 (squared, like a
 board), status chip and buttons fully round. No shadows on Android; one soft

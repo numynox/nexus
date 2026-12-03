@@ -199,11 +199,41 @@
         )
         .addTo(layer);
     }
+    keepLabelsInside();
+  }
+
+  /**
+   * Keeps every name inside the map, as the Android overlay does: one near a
+   * side is shifted inwards, one cut off at the top goes below its point. A point
+   * out of view keeps its name out of view too. Uses the CSS translate
+   * property, which Leaflet's own transform and margin leave alone.
+   */
+  function keepLabelsInside() {
+    if (!map || !layer) return;
+    const inset = 6;
+    const box = map.getContainer().getBoundingClientRect();
+    layer.eachLayer((l) => {
+      const tip = (l as import("leaflet").Layer).getTooltip?.();
+      const el = tip?.getElement();
+      const latLng = (l as import("leaflet").Marker).getLatLng?.();
+      if (!tip?.options.permanent || !el || !latLng || !map) return;
+      el.style.translate = "";
+      const at = map.latLngToContainerPoint(latLng);
+      if (at.x < 0 || at.x > box.width || at.y < 0 || at.y > box.height) return;
+      const r = el.getBoundingClientRect();
+      const left = r.left - box.left;
+      const top = r.top - box.top;
+      const dx = Math.min(Math.max(left, inset), Math.max(inset, box.width - inset - r.width)) - left;
+      // Below the point, by as much as it sat above it, only when above would be cut off.
+      const dy = top < 0 ? at.y + (at.y - (top + r.height)) - top : 0;
+      if (dx !== 0 || dy !== 0) el.style.translate = `${Math.round(dx)}px ${Math.round(dy)}px`;
+    });
   }
 
   /** What the camera keeps in view: the moment's frame, the ride, or the trip. */
   function target(): Point[] {
-    if (!full || view === "now") return live ? scene.frame : scene.whole;
+    if (!full) return live ? scene.frame : scene.whole;
+    if (view === "now") return live ? scene.close : scene.whole;
     return view === "ride" ? scene.ride : scene.whole;
   }
 
@@ -234,6 +264,7 @@
     layer = L.layerGroup().addTo(created);
     zoom = created.getZoom();
     created.on("zoomend", () => (zoom = created.getZoom()));
+    created.on("move zoomend resize", keepLabelsInside);
     // A pan or pinch by hand stops following, until "Back to now".
     created.on("dragstart", () => {
       if (full) following = false;

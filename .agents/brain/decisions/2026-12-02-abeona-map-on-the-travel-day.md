@@ -29,7 +29,8 @@ stays online as before.
   - before leaving or at the station: the station, the train and the
     traveller;
   - on board: here and the next stop, plus the stop to get off at when it is
-    under 30 minutes away;
+    under 30 minutes away (since 2026-12-03 full screen "Now" only; see the
+    addendum);
   - changing: both platforms' stations and the train on its way.
 - **The traveller's marker says how much to trust it.** It shows:
   - a heading taken from the route;
@@ -67,3 +68,10 @@ stays online as before.
 - Labels are Compose views over MapLibre on Android rather than symbol
   layers, so the map needs no glyph server. Many labels in full screen cost a
   recomposition per camera move.
+
+## Addendum: the small map shows the whole ride on board (2026-12-03)
+After riding with it, the owner preferred the small map on board to frame
+the whole ride, as "This ride" does, over the close-up on here and the next
+stop. The close-up moved to full screen "Now", which still follows the
+traveller. The scene now carries both: `frame` for the small map and
+`close` for full screen "Now"; they differ only on board.

@@ -1,5 +1,5 @@
 {
-  "$comment": "Trip map cases, run by both clients: app/abeona/src/lib/tripmap.test.ts (npm run test:abeona) and android/abeona's TripMapFixturesTest (copied into its test resources by Gradle). Change tripmap.ts and domain/TripMapModel.kt together, and the case here once. Stops and legs: omitted fields are null or empty. Points are [lon, lat] and compare to 1e-4 degrees. lines lists each line's kind and point count in drawing order; stops lists every dot in order as name, then flags; train null means none.",
+  "$comment": "Trip map cases, run by both clients: app/abeona/src/lib/tripmap.test.ts (npm run test:abeona) and android/abeona's TripMapFixturesTest (copied into its test resources by Gradle). Change tripmap.ts and domain/TripMapModel.kt together, and the case here once. Stops and legs: omitted fields are null or empty. Points are [lon, lat] and compare to 1e-4 degrees. lines lists each line's kind and point count in drawing order; stops lists every dot in order as name, then flags; train null means none. frame is the small map's; close is full screen \"Now\"'s, the same as frame when left out.",
   "legs": [
     {
       "mode": "train", "line_name": "ICE 1",
@@ -58,7 +58,7 @@
       }
     },
     {
-      "name": "on board by the timetable: the line split where the train is, heading east, the next stop framed",
+      "name": "on board by the timetable: the line split where the train is, heading east, the whole ride framed, full screen close up on the next stop",
       "moment": "on_board", "legIndex": 0, "now": "2026-11-03T10:15:00Z",
       "marker": { "lat": 50.0, "lon": 8.5, "kind": "timetable" }, "approach": false,
       "expect": {
@@ -71,11 +71,12 @@
           { "name": "Nürnberg Hbf", "role": "end", "named": true, "passed": false, "highlight": null, "stopsAway": null }
         ],
         "marker": { "heading": 90, "stale": false }, "train": null,
-        "frame": [[8.5, 50.0], [9.0, 50.0]]
+        "frame": [[8.0, 50.0], [9.0, 50.0], [10.0, 50.0]],
+        "close": [[8.5, 50.0], [9.0, 50.0]]
       }
     },
     {
-      "name": "on board by a fix three minutes old: faded; where to get off is under 30 min away, so framed",
+      "name": "on board by a fix three minutes old: faded; where to get off is under 30 min away, so in the close-up",
       "moment": "on_board", "legIndex": 0, "now": "2026-11-03T10:40:00Z",
       "marker": { "lat": 50.0, "lon": 9.5, "kind": "location", "accuracy": 30, "at": "2026-11-03T10:37:00Z" }, "approach": false,
       "expect": {
@@ -88,7 +89,8 @@
           { "name": "Nürnberg Hbf", "role": "end", "named": true, "passed": false, "highlight": null, "stopsAway": null }
         ],
         "marker": { "heading": 90, "stale": true }, "train": null,
-        "frame": [[9.5, 50.0], [10.0, 50.0]]
+        "frame": [[8.0, 50.0], [9.0, 50.0], [10.0, 50.0]],
+        "close": [[9.5, 50.0], [10.0, 50.0]]
       }
     },
     {

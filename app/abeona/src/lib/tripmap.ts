@@ -100,8 +100,10 @@ export interface MapScene {
   marker: MapMarker | null;
   /** The train to catch on its way to the boarding stop, by the timetable and the distance along its line. */
   train: MapTrain | null;
-  /** What the small map frames at this moment. */
+  /** What the small map frames at this moment: on board the whole ride. */
   frame: Point[];
+  /** What full screen "Now" frames: the small map's frame, but on board close up on here and the next stop. */
+  close: Point[];
   /** The ride in focus, for "This ride" full screen; the whole trip when there is none. */
   ride: Point[];
   whole: Point[];
@@ -109,7 +111,7 @@ export interface MapScene {
 
 /** A marker older than this is drawn faded. */
 export const STALE_MS = 2 * 60_000;
-/** On board, where to get off is framed with the next stop once it is this close. */
+/** On board full screen, where to get off is framed with the next stop once it is this close. */
 export const EXIT_FRAME_MS = 30 * 60_000;
 /** The arrival stop and the next departure stop of a change closer than this are one place. */
 const SAME_PLACE_METRES = 40;
@@ -361,18 +363,19 @@ export function tripMap(input: MapInput): MapScene {
   const me: Point[] = input.marker && input.marker.kind !== "timetable" ? [[input.marker.lon, input.marker.lat]] : [];
   const trainAt: Point[] = train ? [[train.lon, train.lat]] : [];
   let frame: Point[] = [];
+  let close: Point[] | null = null;
   switch (moment) {
     case "before_leaving":
     case "at_station":
       frame = [...pt(focusLeg?.from), ...trainAt, ...me];
       break;
     case "on_board": {
+      // The small map shows the whole ride; full screen "Now" follows close up.
+      frame = ride;
       if (here && nextStop) {
-        frame = [here, ...pt(nextStop)];
+        close = [here, ...pt(nextStop)];
         const exitAt = focusLeg ? ms(focusLeg.to.current) ?? ms(focusLeg.to.planned) : null;
-        if (focusLeg && exitAt !== null && exitAt - now <= EXIT_FRAME_MS) frame.push(...pt(focusLeg.to));
-      } else {
-        frame = ride;
+        if (focusLeg && exitAt !== null && exitAt - now <= EXIT_FRAME_MS) close.push(...pt(focusLeg.to));
       }
       break;
     }
@@ -383,8 +386,9 @@ export function tripMap(input: MapInput): MapScene {
     default:
       frame = whole;
   }
-  if (frame.length === 0) frame = whole;
-  frame = frame.filter((p, i) => frame.findIndex((q) => q[0] === p[0] && q[1] === p[1]) === i);
+  const distinct = (pts: Point[]) => pts.filter((p, i) => pts.findIndex((q) => q[0] === p[0] && q[1] === p[1]) === i);
+  frame = distinct(frame.length === 0 ? whole : frame);
+  close = close ? distinct(close) : frame;
 
-  return { lines, stops, marker, train, frame, ride, whole };
+  return { lines, stops, marker, train, frame, close, ride, whole };
 }
