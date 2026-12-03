@@ -387,10 +387,13 @@ Rows, top to bottom; a row with nothing to say is left out:
 - **The notification** follows the same order: your train and the active step
   as the title, then the change, the next train, the next stop, and the band's
   line (`decisions/2026-11-20-abeona-notification-names-the-train.md`). On
-  Android 16 and newer it is a Live Update that draws the journey: one equal
-  burgundy segment per ride, the changes as points on their boundaries in
-  their confidence colour, a train moving along the ride (a walker on the
-  point while changing or walking to the station), a flag at the end. Under
+  Android 16 and newer it is a Live Update that draws the journey in
+  minutes from the first departure: each ride a solid segment as long as it
+  takes (burgundy, `watch` from 5 min late, `bad` when it does not run), each
+  change a gap as long as the wait, a red point in it when the change is at
+  risk or impossible; thick behind the tracker, thin ahead. The tracker is the
+  train's badge on board and a station pin otherwise; no start or end icon
+  (`decisions/2026-12-03-abeona-live-update-bar-in-minutes.md`). Under
   the title two lines: the change ("Würzburg Hbf → RE 10 · Pl. 5 · 6 min ·
   tight") or the seat before boarding; then the next stop and the speed. How
   fresh only when not live, in the header. Actions: Ticket, Alternatives (only

@@ -1,7 +1,7 @@
 # ADR: The live card's scene is the journey header; a ride's stops on request
 
 **Date:** 2026-11-24
-**Status:** Accepted
+**Status:** Accepted; its Live Update bar superseded by `2026-12-03-abeona-live-update-bar-in-minutes.md`
 
 ## Context
 Feedback from the owner after the 2026-11-22 release, on a real ride (ICE 510
