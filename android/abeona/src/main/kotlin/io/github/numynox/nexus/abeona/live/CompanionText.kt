@@ -14,6 +14,7 @@ import io.github.numynox.nexus.abeona.domain.arrivalDelay
 import io.github.numynox.nexus.abeona.domain.departureDelay
 import io.github.numynox.nexus.abeona.domain.finalArrivalDelay
 import io.github.numynox.nexus.abeona.domain.hasImpossibleChange
+import io.github.numynox.nexus.abeona.domain.minutesBetween
 import io.github.numynox.nexus.abeona.domain.normalisePlatform
 import io.github.numynox.nexus.abeona.domain.rideProgress
 import io.github.numynox.nexus.abeona.domain.trainBindingLifted
@@ -73,99 +74,116 @@ fun compactText(info: List<String>, freshness: String?): CompactText {
 }
 
 /** What a piece of the journey bar is: a ride (the brand), or a change in its confidence's status colour. */
-enum class BarTone { Ride, Ok, Watch, Bad }
+/**
+ * A stretch's colour: a ride in the brand, [Delayed] in `watch`, a ride that
+ * does not run in `bad`; a change is a [Gap], drawn transparent. A point is
+ * only ever [Bad]: a change at risk or impossible.
+ */
+enum class BarTone { Ride, Delayed, Bad, Gap }
 
-/** A stretch of the bar, [length] long: a ride is [JourneyBar.RIDE]. */
+/** A stretch of the bar, [length] minutes long. */
 data class BarSegment(val length: Int, val tone: BarTone)
 
-/** A mark on the bar: a change, on the boundary between the rides before and after it. */
+/** A mark on the bar: a change at risk or impossible, in its gap (on the boundary when it has none). */
 data class BarPoint(val position: Int, val tone: BarTone)
 
 /**
- * The whole journey as Android 16's progress bar: one segment per ride, all
- * as long, so a three-hour ICE and a quarter of an hour on the S-Bahn are
- * both readable; the changes as points on the boundaries between them; and
- * [progress] where the trip is. [walking]: the traveller is on foot (a
- * change, or the way to the first train), so the tracker is a walker on the
- * point rather than the train.
+ * The whole journey as Android 16's progress bar, in minutes from the first
+ * departure: each ride a solid segment as long as it takes, each change a
+ * gap as long as the wait, a change at risk or impossible a red point in it.
+ * The way to the first station is not on it. [progress] is where the trip
+ * is; [atStation]: the traveller is at a station (before the first train,
+ * changing, arrived), so the tracker is a station's badge rather than the
+ * train's. The platform draws what is behind the tracker thick and what is
+ * ahead thin.
  */
-data class JourneyBar(val segments: List<BarSegment>, val points: List<BarPoint>, val progress: Int, val walking: Boolean = false) {
+data class JourneyBar(val segments: List<BarSegment>, val points: List<BarPoint>, val progress: Int, val atStation: Boolean = false) {
     val max: Int get() = segments.sumOf { it.length }
 
     companion object {
-        /** A ride's length on the bar. */
-        const val RIDE = 100
+        /** A ride this many minutes late, leaving or arriving, is drawn delayed: the alerts' default. */
+        const val DELAYED_MINUTES = 5
     }
 }
 
-internal fun barTone(confidence: Confidence): BarTone = when (confidence) {
-    Confidence.SAFE -> BarTone.Ok
-    Confidence.TIGHT -> BarTone.Watch
-    Confidence.AT_RISK, Confidence.IMPOSSIBLE -> BarTone.Bad
+private fun rideTone(leg: Leg): BarTone = when {
+    leg.cancelled -> BarTone.Bad
+    maxOf(departureDelay(leg), arrivalDelay(leg)) >= JourneyBar.DELAYED_MINUTES -> BarTone.Delayed
+    else -> BarTone.Ride
 }
 
 /**
- * The journey bar for [legs] (the journey followed) at [now]: each ride a
- * segment of [JourneyBar.RIDE] in the brand, the changes points on the
- * boundaries in their confidence's colour, at most [maxPoints] (the next
- * ones ahead first, then the ones passed, nearest first; in the order they
- * come on the bar). Where the trip is: 0 before the first departure; on a
- * ride, its start and the share of its minutes gone by (expected times); at
- * a change, on its boundary; arrived, the end. On a ride or at a change as
- * the travel [day] says it when there is one, so a train missed leaves the
- * traveller at the change; else by the clock. On foot (changing, or before
- * leaving) it is [JourneyBar.walking]. Rides beyond [maxSegments]
- * (Android draws no more) make one segment, still with their boundaries.
- * Null without a ride or a time to start from.
+ * The journey bar for [legs] (the journey followed) at [now], proportional
+ * to the expected times: rides as segments in their [rideTone], the changes
+ * as gaps, at most [maxPoints] warnings (the next ones ahead first, then the
+ * ones passed, nearest first; in the order they come on the bar). Where the
+ * trip is: 0 before the first departure; on a ride, its start plus the
+ * minutes gone by; changing, in its gap by the minutes since the arrival;
+ * arrived, the end. On a ride or at a change as the travel [day] says it
+ * when there is one, so a train missed leaves the traveller at the change;
+ * else by the clock. Rides and gaps beyond [maxSegments] (Android draws no
+ * more) make one segment, still with their warnings. Null without a ride or
+ * a time to start from.
  */
 fun journeyBar(legs: List<Leg>, now: Instant, day: TravelDay? = null, maxSegments: Int = 15, maxPoints: Int = 4): JourneyBar? {
     val rides = legs.indices.filter { !legs[it].isWalk }
     if (rides.isEmpty() || legs[rides.first()].from.expectedAt == null) return null
-    val ride = JourneyBar.RIDE
-    val end = rides.size * ride
+    fun minutes(from: Instant?, to: Instant?): Int = if (from != null && to != null) minutesBetween(from, to) else 0
 
-    /** How far along ride [n] the clock is: short of its end, so the train stays on it until it is off. */
-    fun along(n: Int): Int {
-        val from = legs[rides[n]].from.expectedAt ?: return 0
-        val to = legs[rides[n]].to.expectedAt ?: return 0
-        val span = Duration.between(from, to).toMinutes().takeIf { it > 0 } ?: return 0
-        return (Duration.between(from, now).toMinutes() * ride / span).toInt().coerceIn(0, ride - 1)
+    val warn = transfers(legs).filter { it.confidence == Confidence.AT_RISK || it.confidence == Confidence.IMPOSSIBLE }.map { it.departing }.toSet()
+    val segments = mutableListOf<BarSegment>()
+    val warnings = mutableListOf<BarPoint>()
+    // Where each ride starts on the bar, how long it is, and where the change before it starts (its own start for the first).
+    val startAt = IntArray(rides.size)
+    val lengths = IntArray(rides.size)
+    val gapAt = IntArray(rides.size)
+    var pos = 0
+    rides.forEachIndexed { n, i ->
+        val leg = legs[i]
+        gapAt[n] = pos
+        if (n > 0) {
+            val gap = minutes(legs[rides[n - 1]].to.expectedAt, leg.from.expectedAt)
+            if (gap > 0) segments += BarSegment(gap, BarTone.Gap)
+            if (i in warn) warnings += BarPoint(pos + gap.coerceAtLeast(0) / 2, BarTone.Bad)
+            pos += gap.coerceAtLeast(0)
+        }
+        startAt[n] = pos
+        lengths[n] = minutes(leg.from.expectedAt, leg.to.expectedAt).coerceAtLeast(1)
+        segments += BarSegment(lengths[n], rideTone(leg))
+        pos += lengths[n]
     }
-    var walking = false
+    val end = pos
+
+    /** On ride [n]: short of its end, so the train stays on it until it is off. */
+    fun on(n: Int): Int = startAt[n] + minutes(legs[rides[n]].from.expectedAt, now).coerceIn(0, lengths[n] - 1)
+    /** Waiting for ride [n]: at the start, or in the change before it by the minutes since the arrival. */
+    fun waiting(n: Int): Int = if (n == 0) 0 else (gapAt[n] + minutes(legs[rides[n - 1]].to.expectedAt, now).coerceAtLeast(0)).coerceAtMost(startAt[n])
+
+    var atStation = true
     val progress = if (day != null) {
         val n = day.legIndex?.let(rides::indexOf)?.takeIf { it >= 0 }
-        walking = day.kind == TravelDayKind.Changing || day.kind == TravelDayKind.BeforeLeaving
         when {
             day.kind == TravelDayKind.Arrived || n == null -> end
-            day.kind == TravelDayKind.OnBoard -> n * ride + along(n)
-            else -> n * ride
+            day.kind == TravelDayKind.OnBoard -> on(n).also { atStation = false }
+            else -> waiting(n)
         }
     } else {
-        // The first ride not yet over: before it leaves the trip stands on its start, on it at the share gone by.
+        // The first ride not yet over: before it leaves, waiting for it; on it, the minutes gone by.
         rides.indices.firstNotNullOfOrNull { n ->
-            val from = legs[rides[n]].from.expectedAt
-            val to = legs[rides[n]].to.expectedAt
+            val leg = legs[rides[n]]
             when {
-                from != null && now.isBefore(from) -> {
-                    // Between two rides: changing, on foot.
-                    walking = n > 0
-                    n * ride
-                }
-                to != null && now.isBefore(to) -> n * ride + along(n)
+                leg.from.expectedAt?.let(now::isBefore) == true -> waiting(n)
+                leg.to.expectedAt?.let(now::isBefore) == true -> on(n).also { atStation = false }
                 else -> null
             }
         } ?: end
     }
 
-    val changes = transfers(legs)
-    val boundaries = (1 until rides.size).map { n ->
-        BarPoint(n * ride, barTone(changes.firstOrNull { it.departing == rides[n] }?.confidence ?: Confidence.SAFE))
-    }
     // A change being made stands where the trip is: still ahead until its train has left.
-    val (ahead, passed) = boundaries.partition { it.position >= progress }
+    val (ahead, passed) = warnings.partition { it.position >= progress }
     val points = (ahead.take(maxPoints) + passed.reversed().take((maxPoints - ahead.size).coerceAtLeast(0))).sortedBy { it.position }
-    val segments = if (rides.size > maxSegments) listOf(BarSegment(end, BarTone.Ride)) else rides.map { BarSegment(ride, BarTone.Ride) }
-    return JourneyBar(segments, points, progress, walking)
+    val drawn = if (segments.size > maxSegments) listOf(BarSegment(end, BarTone.Ride)) else segments
+    return JourneyBar(drawn, points, progress, atStation)
 }
 
 /** "4 min", "1 h 05": short enough for the status bar chip. */

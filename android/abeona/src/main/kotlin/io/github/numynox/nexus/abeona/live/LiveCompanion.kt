@@ -181,8 +181,8 @@ object LiveCompanion {
      * pill).
      *
      * Android 16+ ([sdk] 36) draws the journey as a bar (ProgressStyle):
-     * one segment per ride, the changes as points between them, the train
-     * where the trip is; under the title the most important line of
+     * rides and changes as long as they take, the train or a station where
+     * the trip is; under the title the most important line of
      * [CompanionStatus.info] and the rest on a second line. The header has
      * only how fresh it is, when it is not live: a promoted Live Update does
      * not show the header at all. Android 15 and older keep the expanded
@@ -236,21 +236,19 @@ object LiveCompanion {
             .build()
     }
 
-    /** A bar's colour: the brand for a ride, a change in its status colour (values-night has the dark theme's). */
-    private fun barColour(context: Context, tone: BarTone): Int = ContextCompat.getColor(
-        context,
-        when (tone) {
-            BarTone.Ride -> R.color.abeona_bar_ride
-            BarTone.Ok -> R.color.abeona_bar_ok
-            BarTone.Watch -> R.color.abeona_bar_watch
-            BarTone.Bad -> R.color.abeona_bar_bad
-        },
-    )
+    /** A bar's colour: the brand for a ride, `watch` delayed, `bad` cancelled or a warning, a change transparent (values-night has the dark theme's). */
+    private fun barColour(context: Context, tone: BarTone): Int = when (tone) {
+        BarTone.Gap -> android.graphics.Color.TRANSPARENT
+        BarTone.Ride -> ContextCompat.getColor(context, R.color.abeona_bar_ride)
+        BarTone.Delayed -> ContextCompat.getColor(context, R.color.abeona_bar_watch)
+        BarTone.Bad -> ContextCompat.getColor(context, R.color.abeona_bar_bad)
+    }
 
     /**
-     * The journey as Android 16's progress bar: a segment per ride, the
-     * changes between them, the train moving along it (on foot a walker, on
-     * the change's point), a flag at its end.
+     * The journey as Android 16's progress bar ([JourneyBar]): the rides as
+     * solid segments, the changes as gaps, a red point for a change at risk;
+     * thick behind the tracker and thin ahead of it; the tracker the train's
+     * badge on board, a station's otherwise. No start or end icon.
      */
     internal fun progressStyle(context: Context, bar: JourneyBar): NotificationCompat.ProgressStyle =
         NotificationCompat.ProgressStyle()
@@ -258,8 +256,7 @@ object LiveCompanion {
             .setProgressSegments(bar.segments.map { NotificationCompat.ProgressStyle.Segment(it.length).setColor(barColour(context, it.tone)) })
             .setProgressPoints(bar.points.map { NotificationCompat.ProgressStyle.Point(it.position).setColor(barColour(context, it.tone)) })
             .setProgress(bar.progress)
-            .setProgressTrackerIcon(IconCompat.createWithResource(context, if (bar.walking) R.drawable.ic_progress_walk else R.drawable.ic_progress_train))
-            .setProgressEndIcon(IconCompat.createWithResource(context, R.drawable.ic_progress_flag))
+            .setProgressTrackerIcon(IconCompat.createWithResource(context, if (bar.atStation) R.drawable.ic_progress_station else R.drawable.ic_progress_train))
 
     /** The expanded notification's lines, with [freshness] at the end of the last one. */
     internal fun expandedText(lines: List<String>, freshness: String?): String {

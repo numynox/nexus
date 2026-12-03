@@ -21,7 +21,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Android 16's Live Update on the trip to grandma's: the journey as the
- * notification's progress bar (ProgressStyle), with fewer lines.
+ * notification's progress bar (ProgressStyle), rides and the change as long
+ * as they take, with fewer lines.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -58,10 +59,10 @@ class LiveUpdateScreenshots {
 
     @Test fun missed() = shot("44k-live-update-missed", 86, TravelSignals(position = Position(49.8018, 9.9355, 0.0, 10.0)))
 
-    /** Changing at Würzburg, a tight change: the walker's badge on the change's point instead of the train's. */
+    /** Changing at Würzburg, a tight change: the station's badge in the change's gap instead of the train's. */
     @Test fun changing() = shot("44l-live-update-changing", 77)
 
-    /** Before leaving: the walker's badge waits at the start. */
+    /** Before leaving: the station's badge waits at the start; the way to the station is not on the bar. */
     @Test fun beforeLeaving() = shot("44m-live-update-before-leaving", -25)
 
     /** The dark shade: the badges in the night colours, still clear of the bar. */

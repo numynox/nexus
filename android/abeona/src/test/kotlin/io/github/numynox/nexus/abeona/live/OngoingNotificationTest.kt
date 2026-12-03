@@ -69,8 +69,9 @@ class OngoingNotificationTest {
     }
 
     /**
-     * Android 16's Live Update: the journey as one segment per ride with the
-     * change between them, and the text under the title in two lines. The
+     * Android 16's Live Update: the journey in minutes, the rides as segments
+     * and the change a transparent gap, no end icon, and the text under the
+     * title in two lines. The
      * header says only how fresh, when it is not live: a promoted Live
      * Update does not show it.
      */
@@ -79,7 +80,7 @@ class OngoingNotificationTest {
     fun theLiveUpdateSaysItAllUnderTheTitle() {
         LiveCompanion.createChannels(context)
         val now = Instant.now()
-        val bar = JourneyBar(listOf(BarSegment(100, BarTone.Ride), BarSegment(100, BarTone.Ride)), listOf(BarPoint(100, BarTone.Watch)), 40)
+        val bar = JourneyBar(listOf(BarSegment(40, BarTone.Ride), BarSegment(8, BarTone.Gap), BarSegment(72, BarTone.Delayed)), listOf(BarPoint(44, BarTone.Bad)), 20)
         val status = CompanionStatus(
             "ICE 25 arrives in 29 min · Pl. 4 · 07:15 (+7)", "Change at Würzburg Hbf", false, "29 min",
             info = listOf("Würzburg Hbf → RE 10 · Pl. 5 · 6 min · tight", "Next: Aschaffenburg Hbf 06:39", "247 km/h"),
@@ -92,9 +93,12 @@ class OngoingNotificationTest {
         )
         assertNull("live: nothing in the header", live.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
         val style = Notification.Builder.recoverBuilder(context, live).style as Notification.ProgressStyle
-        assertEquals(listOf(100, 100), style.progressSegments.map { it.length })
-        assertEquals(listOf(100), style.progressPoints.map { it.position })
-        assertEquals(40, style.progress)
+        assertEquals(listOf(40, 8, 72), style.progressSegments.map { it.length })
+        assertEquals(android.graphics.Color.TRANSPARENT, style.progressSegments[1].color)
+        assertEquals(listOf(44), style.progressPoints.map { it.position })
+        assertEquals(20, style.progress)
+        assertNull("no start or end icon", style.progressEndIcon)
+        assertNull(style.progressStartIcon)
         assertTrue("the bar fills up to the train", style.isStyledByProgress)
         // Refreshes not getting through: the header says since when.
         val stale = LiveCompanion.ongoing(context, "t", status, now.minusSeconds(10 * 60), now)

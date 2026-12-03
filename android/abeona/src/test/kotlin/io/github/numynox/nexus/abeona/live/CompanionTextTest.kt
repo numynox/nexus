@@ -12,6 +12,7 @@ import io.github.numynox.nexus.abeona.domain.applyRefresh
 import java.time.Instant
 import java.util.TimeZone
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -299,72 +300,86 @@ class CompanionTextTest {
     }
 
     @Test
-    fun theBarIsTheWholeJourney() {
-        // A ride is a segment of 100, however long: 40 minutes on the RE 4, 72 on the ICE 25.
+    fun theBarIsTheWholeJourneyInMinutes() {
+        // 40 minutes on the RE 4, an 8-minute change, 72 on the ICE 25: as long as they take, the change a gap.
         val before = journeyBar(trip.legs, t0.minusSeconds(25 * 60))!!
-        assertEquals(listOf(BarSegment(100, BarTone.Ride), BarSegment(100, BarTone.Ride)), before.segments)
-        assertEquals(200, before.max)
+        assertEquals(listOf(BarSegment(40, BarTone.Ride), BarSegment(8, BarTone.Gap), BarSegment(72, BarTone.Ride)), before.segments)
+        assertEquals(120, before.max)
+        // The way to the station is not on it: the trip waits at its start, at a station.
         assertEquals(0, before.progress)
-        // The change on the boundary, in its confidence's colour.
-        assertEquals(listOf(BarPoint(100, BarTone.Ok)), before.points)
-        // 28 of the RE's 40 minutes.
-        assertEquals(70, journeyBar(trip.legs, t0.plusSeconds(28 * 60))!!.progress)
-        // Changing: on the boundary.
-        assertEquals(100, journeyBar(trip.legs, t0.plusSeconds(44 * 60))!!.progress)
-        // 12 of the ICE's 72 minutes; the change passed stays as a point.
-        val last = journeyBar(trip.legs, t0.plusSeconds(60 * 60))!!
-        assertEquals(116, last.progress)
-        assertEquals(listOf(BarPoint(100, BarTone.Ok)), last.points)
+        assertTrue(before.atStation)
+        // A safe change is only its gap.
+        assertEquals(emptyList<BarPoint>(), before.points)
+        // 28 minutes into the RE, on the train.
+        val riding = journeyBar(trip.legs, t0.plusSeconds(28 * 60))!!
+        assertEquals(28, riding.progress)
+        assertFalse(riding.atStation)
+        // Changing: in the gap, 4 minutes after the arrival, at a station.
+        val changing = journeyBar(trip.legs, t0.plusSeconds(44 * 60))!!
+        assertEquals(44, changing.progress)
+        assertTrue(changing.atStation)
+        // 12 minutes into the ICE.
+        assertEquals(60, journeyBar(trip.legs, t0.plusSeconds(60 * 60))!!.progress)
         // Arrived: the end.
-        assertEquals(200, journeyBar(trip.legs, t0.plusSeconds(130 * 60))!!.progress)
-        // A change at risk is a red point; the rides stay the brand.
+        assertEquals(120, journeyBar(trip.legs, t0.plusSeconds(130 * 60))!!.progress)
+        // The RE 7 min late: drawn delayed, and the change it leaves, 1 min, at risk: a red point in its gap.
         val risky = trip.copy(legs = listOf(trip.legs[0].copy(to = trip.legs[0].to.copy(current = at(47))), trip.legs[1]))
-        assertEquals(List(2) { BarSegment(100, BarTone.Ride) }, journeyBar(risky.legs, t0)!!.segments)
-        assertEquals(listOf(BarPoint(100, BarTone.Bad)), journeyBar(risky.legs, t0)!!.points)
+        assertEquals(listOf(BarSegment(47, BarTone.Delayed), BarSegment(1, BarTone.Gap), BarSegment(72, BarTone.Ride)), journeyBar(risky.legs, t0)!!.segments)
+        assertEquals(listOf(BarPoint(47, BarTone.Bad)), journeyBar(risky.legs, t0)!!.points)
+        // 4 minutes late is not delayed yet.
+        val late4 = trip.copy(legs = listOf(trip.legs[0].copy(to = trip.legs[0].to.copy(current = at(44))), trip.legs[1]))
+        assertEquals(BarTone.Ride, journeyBar(late4.legs, t0)!!.segments[0].tone)
+        // Impossible, the ICE leaving before the RE arrives: no gap, the point on the boundary.
+        val impossible = trip.copy(legs = listOf(trip.legs[0].copy(to = trip.legs[0].to.copy(current = at(50))), trip.legs[1]))
+        assertEquals(listOf(BarSegment(50, BarTone.Delayed), BarSegment(72, BarTone.Ride)), journeyBar(impossible.legs, t0)!!.segments)
+        assertEquals(listOf(BarPoint(50, BarTone.Bad)), journeyBar(impossible.legs, t0)!!.points)
+        // A ride that does not run is red.
+        val cancelled = trip.copy(legs = listOf(trip.legs[0], trip.legs[1].copy(cancelled = true)))
+        assertEquals(BarTone.Bad, journeyBar(cancelled.legs, t0)!!.segments.last().tone)
         // One ride: one segment, nothing to mark.
         val alone = journeyBar(listOf(trip.legs[0]), t0.plusSeconds(10 * 60))!!
-        assertEquals(listOf(BarSegment(100, BarTone.Ride)), alone.segments)
+        assertEquals(listOf(BarSegment(40, BarTone.Ride)), alone.segments)
         assertEquals(emptyList<BarPoint>(), alone.points)
-        assertEquals(25, alone.progress)
-        // The companion's bar, by the travel day: before leaving the traveller is on foot.
-        val leaving = companionStatus(trip, t0.minusSeconds(25 * 60)).bar!!
-        assertEquals(before.copy(walking = true), leaving)
-        // Changing, by the clock or the day: a walker on the change's point; on board the train.
-        assertTrue(journeyBar(trip.legs, t0.plusSeconds(44 * 60))!!.walking)
-        assertTrue(companionStatus(trip, t0.plusSeconds(44 * 60)).bar!!.walking)
-        assertEquals(false, companionStatus(trip, t0.plusSeconds(28 * 60)).bar!!.walking)
-        // A train missed: the travel day keeps the traveller at the change, where the clock alone would put them on the ICE.
+        assertEquals(10, alone.progress)
+        // The companion's bar, by the travel day: before leaving at the start, at a station.
+        assertEquals(before, companionStatus(trip, t0.minusSeconds(25 * 60)).bar!!)
+        assertTrue(companionStatus(trip, t0.plusSeconds(44 * 60)).bar!!.atStation)
+        assertFalse(companionStatus(trip, t0.plusSeconds(28 * 60)).bar!!.atStation)
+        // A train missed: the travel day keeps the traveller in the change, where the clock alone would put them on the ICE.
         val signals = TravelSignals(position = Position(50.1071, 8.6636, 0.0, 10.0))
         val placed = trip.copy(legs = trip.legs.map { it.copy(from = it.from.copy(lat = 50.1071, lon = 8.6636)) })
-        assertEquals(105, journeyBar(placed.legs, t0.plusSeconds(52 * 60))!!.progress)
-        assertEquals(100, companionStatus(placed, t0.plusSeconds(52 * 60), signals = signals).bar!!.progress)
+        assertEquals(52, journeyBar(placed.legs, t0.plusSeconds(52 * 60))!!.progress)
+        val missed = companionStatus(placed, t0.plusSeconds(52 * 60), signals = signals).bar!!
+        assertEquals(48, missed.progress)
+        assertTrue(missed.atStation)
     }
 
     @Test
-    fun aLongJourneyMarksTheChangesAhead() {
-        // Six rides of 20 minutes with 10-minute changes: five changes, four points.
+    fun aLongJourneyMarksTheChangesAtRiskAhead() {
+        // Six rides of 20 minutes with 3-minute changes, each at risk: five warnings, four drawn.
         val legs = (0 until 6).map { n ->
             Leg(
                 lineName = "RB $n", product = "RB",
-                from = StopTime("s$n", "Stop $n", planned = at(n * 30), plannedPlatform = "1"),
-                to = StopTime("s${n + 1}", "Stop ${n + 1}", planned = at(n * 30 + 20), plannedPlatform = "2"),
+                from = StopTime("s$n", "Stop $n", planned = at(n * 23), plannedPlatform = "1"),
+                to = StopTime("s${n + 1}", "Stop ${n + 1}", planned = at(n * 23 + 20), plannedPlatform = "2"),
             )
         }
-        assertEquals(List(6) { BarSegment(100, BarTone.Ride) }, journeyBar(legs, t0)!!.segments)
-        // On the first ride: the next four changes.
+        val bar = journeyBar(legs, t0)!!
+        assertEquals(List(5) { listOf(BarSegment(20, BarTone.Ride), BarSegment(3, BarTone.Gap)) }.flatten() + BarSegment(20, BarTone.Ride), bar.segments)
+        // On the first ride: the next four warnings, each in the middle of its gap.
         val early = journeyBar(legs, t0.plusSeconds(5 * 60))!!
-        assertEquals(25, early.progress)
-        assertEquals(listOf(100, 200, 300, 400), early.points.map { it.position })
-        // On the fifth: the one change ahead, then the nearest ones passed.
-        val late = journeyBar(legs, t0.plusSeconds(125 * 60))!!
-        assertEquals(425, late.progress)
-        assertEquals(listOf(200, 300, 400, 500), late.points.map { it.position })
-        // 55 minutes in, between the second and third rides: on their boundary.
-        assertEquals(200, journeyBar(legs, t0.plusSeconds(55 * 60))!!.progress)
-        // More rides than Android draws segments: one, the changes still marked.
+        assertEquals(5, early.progress)
+        assertEquals(listOf(21, 44, 67, 90), early.points.map { it.position })
+        // On the fifth: the one ahead, then the nearest ones passed.
+        val late = journeyBar(legs, t0.plusSeconds(97 * 60))!!
+        assertEquals(97, late.progress)
+        assertEquals(listOf(44, 67, 90, 113), late.points.map { it.position })
+        // A minute into the change before the third ride.
+        assertEquals(44, journeyBar(legs, t0.plusSeconds(44 * 60))!!.progress)
+        // More stretches than Android draws segments: one, the warnings still marked.
         val one = journeyBar(legs, t0, maxSegments = 5)!!
-        assertEquals(listOf(BarSegment(600, BarTone.Ride)), one.segments)
-        assertEquals(listOf(100, 200, 300, 400), one.points.map { it.position })
+        assertEquals(listOf(BarSegment(135, BarTone.Ride)), one.segments)
+        assertEquals(listOf(21, 44, 67, 90), one.points.map { it.position })
     }
 
     @Test
