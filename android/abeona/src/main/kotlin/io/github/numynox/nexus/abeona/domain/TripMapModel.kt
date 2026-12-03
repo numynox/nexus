@@ -91,8 +91,10 @@ data class MapScene(
     val marker: MapMarker?,
     /** The train to catch on its way to the boarding stop, by the timetable and the distance along its line. */
     val train: MapTrain?,
-    /** What the small map frames at this moment. */
+    /** What the small map frames at this moment: on board the whole ride. */
     val frame: List<MapPoint>,
+    /** What full screen "Now" frames: the small map's frame, but on board close up on here and the next stop. */
+    val close: List<MapPoint>,
     /** The ride in focus, for "This ride" full screen; the whole trip when there is none. */
     val ride: List<MapPoint>,
     val whole: List<MapPoint>,
@@ -101,7 +103,7 @@ data class MapScene(
 /** A marker older than this is drawn faded. */
 val STALE_MARKER: Duration = Duration.ofMinutes(2)
 
-/** On board, where to get off is framed with the next stop once it is this close. */
+/** On board full screen, where to get off is framed with the next stop once it is this close. */
 val EXIT_FRAME: Duration = Duration.ofMinutes(30)
 
 /** The arrival stop and the next departure stop of a change closer than this are one place. */
@@ -336,23 +338,21 @@ fun tripMap(
     val ride = focusLeg?.let(::legPoints) ?: whole
     val me = listOfNotNull(marker?.takeIf { it.kind != MarkerKind.Timetable }?.let { MapPoint(it.lon, it.lat) })
     val trainAt = listOfNotNull(train?.let { MapPoint(it.lon, it.lat) })
-    var frame: List<MapPoint> = when (moment) {
+    val frame: List<MapPoint> = when (moment) {
         MapMoment.BeforeLeaving, MapMoment.AtStation -> listOfNotNull(focusLeg?.from?.point()) + trainAt + me
-        MapMoment.OnBoard -> {
-            val nextAt = nextStop?.let { s -> s.lat?.let { la -> s.lon?.let { MapPoint(it, la) } } }
-            if (here != null && nextAt != null) {
-                val exitAt = focusLeg?.to?.let { it.current.toInstantOrNull() ?: it.planned.toInstantOrNull() }
-                val exit = if (exitAt != null && Duration.between(now, exitAt) <= EXIT_FRAME) listOfNotNull(focusLeg?.to?.point()) else emptyList()
-                listOf(here, nextAt) + exit
-            } else {
-                ride
-            }
-        }
+        // The small map shows the whole ride; full screen "Now" follows close up (below).
+        MapMoment.OnBoard -> ride
         MapMoment.Changing -> listOfNotNull(previousRide?.let { legs[it].to.point() }, focusLeg?.from?.point()) + trainAt + me
         else -> whole
+    }.ifEmpty { whole }.distinct()
+    val nextAt = nextStop?.let { s -> s.lat?.let { la -> s.lon?.let { MapPoint(it, la) } } }
+    val close = if (moment == MapMoment.OnBoard && here != null && nextAt != null) {
+        val exitAt = focusLeg?.to?.let { it.current.toInstantOrNull() ?: it.planned.toInstantOrNull() }
+        val exit = if (exitAt != null && Duration.between(now, exitAt) <= EXIT_FRAME) listOfNotNull(focusLeg?.to?.point()) else emptyList()
+        (listOf(here, nextAt) + exit).distinct()
+    } else {
+        frame
     }
-    if (frame.isEmpty()) frame = whole
-    frame = frame.distinct()
 
-    return MapScene(lines, stops, shown, train, frame, ride, whole)
+    return MapScene(lines, stops, shown, train, frame, close, ride, whole)
 }

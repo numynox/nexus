@@ -458,9 +458,10 @@ private fun StopSheet(stop: MapStop, onClose: () -> Unit, modifier: Modifier = M
     }
 }
 
-/** The camera's points for [view]: the moment's frame, the ride, or the whole trip. */
+/** The camera's points: the small map's frame, or full screen [view]'s close-up, ride or whole trip. */
 private fun cameraPoints(scene: MapScene, view: Framing, full: Boolean, live: Boolean): List<MapPoint> = when {
-    !full || view == Framing.Now -> if (live) scene.frame else scene.whole
+    !full -> if (live) scene.frame else scene.whole
+    view == Framing.Now -> if (live) scene.close else scene.whole
     view == Framing.Ride -> scene.ride
     else -> scene.whole
 }

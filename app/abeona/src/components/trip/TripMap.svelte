@@ -232,7 +232,8 @@
 
   /** What the camera keeps in view: the moment's frame, the ride, or the trip. */
   function target(): Point[] {
-    if (!full || view === "now") return live ? scene.frame : scene.whole;
+    if (!full) return live ? scene.frame : scene.whole;
+    if (view === "now") return live ? scene.close : scene.whole;
     return view === "ride" ? scene.ride : scene.whole;
   }
 

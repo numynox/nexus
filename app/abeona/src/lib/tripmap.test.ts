@@ -23,6 +23,7 @@ interface Case {
     marker: { heading: number | null; stale: boolean } | null;
     train: { lat: number; lon: number; heading: number | null } | null;
     frame: [number, number][];
+    close?: [number, number][];
   };
 }
 
@@ -114,6 +115,12 @@ for (const c of fixtures.cases) {
     scene.frame.forEach((p, i) => {
       near(p[0], c.expect.frame[i][0], `frame ${i} lon`);
       near(p[1], c.expect.frame[i][1], `frame ${i} lat`);
+    });
+    const close = c.expect.close ?? c.expect.frame;
+    assert.equal(scene.close.length, close.length, "close-up size");
+    scene.close.forEach((p, i) => {
+      near(p[0], close[i][0], `close-up ${i} lon`);
+      near(p[1], close[i][1], `close-up ${i} lat`);
     });
   });
 }

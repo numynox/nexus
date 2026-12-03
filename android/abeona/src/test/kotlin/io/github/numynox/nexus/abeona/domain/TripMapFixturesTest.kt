@@ -59,6 +59,7 @@ class TripMapFixturesTest {
         val marker: ExpectedMarker?,
         val train: ExpectedTrain?,
         val frame: List<List<Double>>,
+        val close: List<List<Double>>? = null,
     )
 
     @Serializable
@@ -114,6 +115,12 @@ class TripMapFixturesTest {
         scene.frame.forEachIndexed { i, p ->
             assertEquals(c.name, c.expect.frame[i][0], p.lon, 1e-4)
             assertEquals(c.name, c.expect.frame[i][1], p.lat, 1e-4)
+        }
+        val close = c.expect.close ?: c.expect.frame
+        assertEquals(c.name, close.size, scene.close.size)
+        scene.close.forEachIndexed { i, p ->
+            assertEquals(c.name, close[i][0], p.lon, 1e-4)
+            assertEquals(c.name, close[i][1], p.lat, 1e-4)
         }
     }
 }
