@@ -828,10 +828,12 @@ private fun SchematicTripMap(scene: MapScene, context: List<Leg>, modifier: Modi
             val w = text.size.width + 20.dp.toPx()
             val h = text.size.height + 4.dp.toPx()
             val gap = (if (big || strong) 12 else 8).dp.toPx()
-            // Kept inside the frame, as the overlay keeps them: shifted in from a side, below the stop at the top.
+            // Kept inside the frame, as the overlay keeps them: shifted in from a side, below the stop at the
+            // top. A stop out of view keeps its name out of view.
+            val inView = c.x in 0f..size.width && c.y in 0f..size.height
             val inset = 6.dp.toPx()
-            val left = (c.x - w / 2).coerceIn(inset, maxOf(inset, size.width - inset - w))
-            val top = (c.y - gap - h).let { if (it < 0f) c.y + gap else it }
+            val left = (c.x - w / 2).let { if (inView) it.coerceIn(inset, maxOf(inset, size.width - inset - w)) else it }
+            val top = (c.y - gap - h).let { if (inView && it < 0f) c.y + gap else it }
             drawRoundRect(if (strong) ride else labelBg, topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
             drawText(text, topLeft = Offset(left + 10.dp.toPx(), top + 2.dp.toPx()))
         }
