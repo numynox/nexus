@@ -83,12 +83,12 @@ class OngoingNotificationTest {
         val bar = JourneyBar(listOf(BarSegment(40, BarTone.Ride), BarSegment(8, BarTone.Gap), BarSegment(72, BarTone.Delayed)), listOf(BarPoint(44, BarTone.Bad)), 20)
         val status = CompanionStatus(
             "ICE 25 arrives in 29 min · Pl. 4 · 07:15 (+7)", "Change at Würzburg Hbf", false, "29 min",
-            info = listOf("Würzburg Hbf → RE 10 · Pl. 5 · 6 min · tight", "Next: Aschaffenburg Hbf 06:39", "247 km/h"),
+            info = listOf("Würzburg Hbf → RE 10 · Pl. 5 · 6 min · tight", "247 km/h · Next: Aschaffenburg Hbf 06:39"),
             bar = bar,
         )
         val live = LiveCompanion.ongoing(context, "t", status, now, now)
         assertEquals(
-            "Würzburg Hbf → RE 10 · Pl. 5 · 6 min · tight\nNext: Aschaffenburg Hbf 06:39 · 247 km/h",
+            "Würzburg Hbf → RE 10 · Pl. 5 · 6 min · tight\n247 km/h · Next: Aschaffenburg Hbf 06:39",
             live.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
         )
         assertNull("live: nothing in the header", live.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))

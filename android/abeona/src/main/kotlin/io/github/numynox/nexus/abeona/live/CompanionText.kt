@@ -63,7 +63,7 @@ data class CompactText(val text: String, val subText: String?)
 
 /**
  * The first of [info] under the title, the rest on a second line joined by
- * " · " ("Next: Würzburg Hbf 07:15 · 247 km/h"). The header is for
+ * " · " ("247 km/h · Next: Würzburg Hbf 07:15"). The header is for
  * [freshness] only: a promoted Live Update does not show it, so nothing the
  * traveller needs may stand there.
  */
@@ -377,15 +377,14 @@ fun companionStatus(
             }
             // The stop coming up; not "Next stop: <where the title arrives>".
             val upcoming = progress?.takeIf { it.next != it.stops.lastIndex || (it.current ?: -1) in 1 until it.stops.lastIndex }
-            upcoming?.let(::nextStopLine)?.let {
-                lines += it
-                info += it
-            }
-            val speed = onboard?.speedKmh?.takeIf { it >= 1 }?.let { "${it.roundToInt()} km/h" }
+            val nextStop = upcoming?.let(::nextStopLine)
+            nextStop?.let { lines += it }
+            // The train's Wi-Fi knows its speed; without it (a captive portal, no portal) a fresh fix does.
+            val speed = (onboard?.speedKmh ?: signals.position?.speedKmh)?.takeIf { it >= 1 }?.let { "${it.roundToInt()} km/h" }
             // Last, small: how many stops are left and the train's speed (the freshness follows on this line).
-            // The bar shows the stops left on Android 16, so its lines end with the speed.
             listOfNotNull(progress?.let(::stopsLeft), speed).takeIf { it.isNotEmpty() }?.let { lines += it.joinToString(" · ") }
-            speed?.let { info += it }
+            // The Live Update has one line for both: the speed just before the next stop.
+            listOfNotNull(speed, nextStop).takeIf { it.isNotEmpty() }?.let { info += it.joinToString(" · ") }
             CompanionStatus(
                 title,
                 lines.firstOrNull() ?: leg.to.name,
