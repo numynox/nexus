@@ -182,6 +182,8 @@ data class LiveView(
     val marker: MapMarkerInput?,
     val onboard: OnboardStatus?,
     val reason: AlternativesReason?,
+    /** On board, how fast: the train's Wi-Fi, else the phone's fresh fix; null standing or unknown. */
+    val speedKmh: Double? = null,
 )
 
 /**
@@ -213,7 +215,9 @@ fun liveView(
         day.kind == TravelDayKind.OnBoard -> progress?.estimate?.let { MapMarkerInput(it.lat, it.lon, MarkerKind.Timetable) }
         else -> null
     }
-    return LiveView(trip, day, now, stationMinutes, leg, progress, change, evidence, marker, onboard, reason)
+    // The train's Wi-Fi when it says, else the satellites: most trains have no portal to ask.
+    val speed = (onboard?.speedKmh ?: fix?.speedKmh)?.takeIf { it >= 1 && day.kind == TravelDayKind.OnBoard }
+    return LiveView(trip, day, now, stationMinutes, leg, progress, change, evidence, marker, onboard, reason, speed)
 }
 
 /**
@@ -562,7 +566,7 @@ private fun LiveHeader(view: LiveView) {
         train = sceneTrain(ride),
         journey = barJourney(view),
         now = view.now,
-        speedKmh = view.onboard?.speedKmh?.takeIf { it >= 1 && onBoard },
+        speedKmh = view.speedKmh,
         lat = skyAt?.first,
         lon = skyAt?.second,
     )
@@ -1267,7 +1271,8 @@ private fun DoneRow(rides: List<Leg>, replanned: Boolean, rail: Rail) {
 /**
  * The band: the ride on board, or the one to board, on its stretch of line
  * (the picture of it is the card's header): the train with "to" its own
- * destination and, from its Wi-Fi, the speed; then [second]: on board the
+ * destination and the speed (the train's Wi-Fi, else the phone's
+ * position); then [second]: on board the
  * stop it heads for and its stops' fold, waiting where the train is.
  */
 @Composable
@@ -1278,7 +1283,7 @@ private fun BandRow(
     second: (@Composable () -> Unit)?,
 ) {
     val onBoard = view.day.kind == TravelDayKind.OnBoard
-    val speed = view.onboard?.speedKmh?.takeIf { it >= 1 && onBoard }
+    val speed = view.speedKmh
     StopRow(name = "", rail = rail, content = {
         Column(Modifier.weight(1f).padding(top = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val kmh = speed?.let { "${it.roundToInt()} km/h" }
