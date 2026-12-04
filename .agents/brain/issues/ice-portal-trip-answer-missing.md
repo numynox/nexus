@@ -26,7 +26,16 @@ the delay reason from the trip answer are gone too.
 30 minutes, and only one asker polls every 15 s.
 
 ## Resolution
-2026-12-04: `parseIcePortal` reads `vzn` from `status` when the trip answer
-has none. `tripInfo/trip` stays as the source on older portals. The endpoint
-the newer portal's own page loads its stops from is not known yet; find it
-(view-source on board) before relying on next-stop data from the Wi-Fi.
+2026-12-04, in two steps:
+- `parseIcePortal` reads `vzn` from `status` when the trip answer has none.
+- The newer portal (an Angular app on the train) loads its trip from
+  **`api1/rs/trip`**, with `status`, every 10 s (found in its `main.*.js`:
+  `ICEP_API_URL:"/api1/rs/"`, `getResponse("trip")`). The answer is flat:
+  `displayValue` ("ICE 683"), `vzn`, `actualNextStop` (an index into
+  `stops`), and per stop `stationName`, ISO `scheduledTime`/`actualTime`,
+  `scheduledPlatform`/`actualPlatform`, `cancelled`, `notifications`.
+  `OnboardWifi` asks `api1/rs/trip` first and falls back to
+  `api1/rs/tripInfo/trip`; `parseIcePortal` reads either shape.
+- The shape of a stop's `notifications` has not been seen filled yet; the
+  delay reason reads a string or an object's `text`/`message`, which is a
+  guess. Check it on a late train.

@@ -108,9 +108,10 @@ private fun number(value: String?): String? = value?.filter { it.isDigit() }?.tr
 
 /**
  * DB's ICE Portal: `api1/rs/status` (speed, position, train type; on newer
- * portals also the train number, `vzn`) and `api1/rs/tripInfo/trip` (train
- * number, stops; gone on newer portals). Null unless the status looks like
- * one, so a captive portal or an unrelated answer is never "on board".
+ * portals also the train number, `vzn`) and its trip answer: `api1/rs/trip`
+ * on newer portals (flat, [parseNewerTrip]), `api1/rs/tripInfo/trip` on older
+ * ones. Null unless the status looks like one, so a captive portal or an
+ * unrelated answer is never "on board".
  */
 fun parseIcePortal(statusJson: String, tripJson: String?, at: Instant): OnboardStatus? {
     val status = runCatching { Lenient.parseToJsonElement(statusJson).obj() }.getOrNull() ?: return null
@@ -118,7 +119,9 @@ fun parseIcePortal(statusJson: String, tripJson: String?, at: Instant): OnboardS
     val lat = status["latitude"].num()
     val lon = status["longitude"].num()
     if (speed == null && lat == null) return null
-    val trip = tripJson?.let { runCatching { Lenient.parseToJsonElement(it).obj()?.get("trip").obj() }.getOrNull() }
+    val answer = tripJson?.let { runCatching { Lenient.parseToJsonElement(it).obj() }.getOrNull() }
+    answer?.takeIf { "trip" !in it && it["stops"] is JsonArray }?.let { return parseNewerTrip(status, it, at) }
+    val trip = answer?.get("trip").obj()
     val nextEva = trip?.get("stopInfo").obj()?.let { it["actualNext"].str() ?: it["scheduledNext"].str() }
     val stops = (trip?.get("stops") as? JsonArray).orEmpty().mapNotNull { it.obj() }
     val next = stops.firstOrNull { it["station"].obj()?.get("evaNr").str() == nextEva }
@@ -153,6 +156,34 @@ fun iceModel(series: String?): String? = when (series?.trim()) {
     "411", "415" -> "ICE T"
     "412" -> "ICE 4"
     else -> null
+}
+
+/**
+ * The newer portal's `api1/rs/trip`: the train ("displayValue": "ICE 683",
+ * "vzn") and its stops in order, each with ISO times and platforms, the next
+ * one by index ("actualNextStop").
+ */
+private fun parseNewerTrip(status: JsonObject, trip: JsonObject, at: Instant): OnboardStatus {
+    val stops = (trip["stops"] as? JsonArray).orEmpty().mapNotNull { it.obj() }
+    val next = trip["actualNextStop"].long()?.toInt()?.let { stops.getOrNull(it) }
+    val time = next?.let { it["actualTime"].str() ?: it["scheduledTime"].str() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    val reason = (next?.get("notifications") as? JsonArray).orEmpty()
+        .firstNotNullOfOrNull { it.str() ?: it.obj()?.let { n -> n["text"].str() ?: n["message"].str() } }
+    return OnboardStatus(
+        portal = "ICE Portal",
+        trainType = status["trainType"].str() ?: trip["displayValue"].str()?.substringBefore(' ')?.takeIf { it.any(Char::isLetter) },
+        trainNumber = number(trip["vzn"].str()) ?: number(status["vzn"].str()),
+        speedKmh = status["speed"].num(),
+        lat = status["latitude"].num(),
+        lon = status["longitude"].num(),
+        nextStop = next?.get("stationName").str(),
+        nextStopAt = time,
+        nextTrack = next?.let { it["actualPlatform"].str() ?: it["scheduledPlatform"].str() },
+        at = at,
+        delayReason = reason,
+        vehicle = status["tzn"].str(),
+        model = iceModel(status["series"].str()),
+    )
 }
 
 /** The last train a portal named with its number, so one lost answer does not lose it. */
@@ -255,7 +286,11 @@ class OnboardWifi(private val context: Context) : OnboardSource {
         val network = wifi() ?: return@withContext null
         val now = Instant.now()
         val read = runCatching {
-            get(network, ICE_STATUS)?.let { status -> parseIcePortal(status, get(network, ICE_TRIP, TRIP_TIMEOUT_MS), now) }
+            get(network, ICE_STATUS)?.let { status ->
+                // The newer portal's trip first; the older one answers it with 404 at once.
+                val trip = get(network, ICE_TRIP, TRIP_TIMEOUT_MS) ?: get(network, ICE_TRIP_OLDER, TRIP_TIMEOUT_MS)
+                parseIcePortal(status, trip, now)
+            }
         }.getOrNull() ?: runCatching {
             get(network, RAILNET_COMBINED)?.let { combined -> parseRailnet(combined, get(network, RAILNET_SPEED), now) }
         }.getOrNull()
@@ -297,7 +332,8 @@ class OnboardWifi(private val context: Context) : OnboardSource {
         private const val TRIP_TIMEOUT_MS = 6_000
         private const val MAX_CHARS = 512 * 1024
         const val ICE_STATUS = "https://iceportal.de/api1/rs/status"
-        const val ICE_TRIP = "https://iceportal.de/api1/rs/tripInfo/trip"
+        const val ICE_TRIP = "https://iceportal.de/api1/rs/trip"
+        const val ICE_TRIP_OLDER = "https://iceportal.de/api1/rs/tripInfo/trip"
         const val RAILNET_COMBINED = "https://railnet.oebb.at/assets/media/fis/combined.json"
         const val RAILNET_SPEED = "https://railnet.oebb.at/api/speed"
     }

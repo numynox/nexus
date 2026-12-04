@@ -64,6 +64,26 @@ class OnboardTest {
     }
 
     @Test
+    fun readsTheNewerPortalsTrip() {
+        // Seen on ICE 683, 2026-12-04: api1/rs/trip, flat, the next stop by index (shortened to three stops).
+        val status = """{"latitude":49.6,"longitude":10.6,"series":"412","speed":180.7,"trainType":"ICE","tzn":"ICE9025","vzn":683}"""
+        val trip = """
+            {"displayValue":"ICE 683","vzn":"683","actualFirstStop":0,"actualLastStop":2,"actualNextStop":2,"progress":86,"stops":[
+             {"eventType":"DEPARTURE","stationName":"Hamburg Dammtor","stationEvaNumber":"8002548","scheduledTime":"2026-12-04T15:53:00Z","actualTime":"2026-12-04T15:53:00Z","scheduledPlatform":"4","actualPlatform":"4","cancelled":false,"additional":false,"passengerChangeAllowed":true,"notifications":[]},
+             {"eventType":"ARRIVAL","stationName":"Würzburg Hbf","stationEvaNumber":"8000260","scheduledTime":"2026-12-04T19:28:00Z","actualTime":"2026-12-04T19:25:16Z","scheduledPlatform":"4","actualPlatform":"4","cancelled":false,"additional":false,"passengerChangeAllowed":true,"notifications":[]},
+             {"eventType":"ARRIVAL","stationName":"Nürnberg Hbf","stationEvaNumber":"8000284","scheduledTime":"2026-12-04T20:25:00Z","actualTime":"2026-12-04T20:27:00Z","scheduledPlatform":"9","actualPlatform":"10","cancelled":false,"additional":false,"passengerChangeAllowed":true,"notifications":[]}
+            ]}
+        """.trimIndent()
+        val read = parseIcePortal(status, trip, at)!!
+        assertEquals("ICE 683", read.trainLabel)
+        assertEquals("Nürnberg Hbf", read.nextStop)
+        assertEquals(Instant.parse("2026-12-04T20:27:00Z"), read.nextStopAt)
+        assertEquals("10", read.nextTrack)
+        assertEquals("ICE 4", read.model)
+        assertEquals(180.7, read.speedKmh!!, 0.01)
+    }
+
+    @Test
     fun anUnlistedClassHasNoModel() {
         assertEquals("ICE T", iceModel("411"))
         assertNull(iceModel("999"))
