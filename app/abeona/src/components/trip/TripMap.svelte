@@ -282,8 +282,10 @@
   /** What the camera keeps in view: the moment's frame, the ride, or the trip. */
   function target(): Point[] {
     if (!live) return scene.whole;
-    // "Now" is the moment's frame on the small map, close up full screen.
-    if (view === "now") return full ? scene.close : scene.frame;
+    // "Now" is close up (on board here and the next stop) wherever the views can be
+    // chosen; a map without them frames the moment, which on board is the whole
+    // ride. Otherwise "Now" and "This ride" would look the same.
+    if (view === "now") return full || expandable ? scene.close : scene.frame;
     return view === "ride" ? scene.ride : scene.whole;
   }
 
