@@ -185,6 +185,16 @@ class LiveDashboardScreenshots {
         onboard = OnboardStatus("ICE Portal", "ICE", "25", 247.0, 49.94, 9.50, "Würzburg Hbf", at(75), "4", at(46), model = "ICE 3"),
     )
 
+    /** The train's Wi-Fi says it no longer stops where the traveller gets off. */
+    @Test fun onBoardExitCancelled() = trip().let { t ->
+        shot(
+            "59e2-live-exit-cancelled", "On board · the train no longer stops at Würzburg", 46,
+            signals = TravelSignals(onboardLegIndex = 0),
+            onboard = OnboardStatus("ICE Portal", "ICE", "25", 247.0, 49.94, 9.50, "Würzburg Hbf", at(75), "4", at(46)),
+            of = t.copy(legs = t.legs.mapIndexed { i, leg -> if (i == 0) leg.copy(to = leg.to.copy(cancelled = true)) else leg }),
+        )
+    }
+
     @Test fun changing() = shot(
         "59f-live-changing", "Changing at Würzburg · the RE 10 on its way", 77,
         approach = Approach("Karlstadt(Main)", "left", 1),

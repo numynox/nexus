@@ -36,6 +36,14 @@ the delay reason from the trip answer are gone too.
   `scheduledPlatform`/`actualPlatform`, `cancelled`, `notifications`.
   `OnboardWifi` asks `api1/rs/trip` first and falls back to
   `api1/rs/tripInfo/trip`; `parseIcePortal` reads either shape.
+- What the app takes from it beyond the next stop (`withTrainTimes`, only for
+  what is shown, never stored): a stop the train calls `cancelled` is
+  cancelled at once; its `actualTime`s and platforms stand in for the ride's
+  while the timetable's live times are over 5 minutes old (poor train
+  internet). `gpsStatus` other than `VALID` drops the Wi-Fi position.
+- Not used: `status.wagonClass` said `FIRST` in a second class coach, so it
+  is not the traveller's class; `passengerChangeAllowed`, `progress`,
+  `launchTime`, `internet`.
 - The shape of a stop's `notifications` has not been seen filled yet; the
   delay reason reads a string or an object's `text`/`message`, which is a
   guess. Check it on a late train.

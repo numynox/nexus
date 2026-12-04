@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Train
@@ -1060,7 +1061,11 @@ private fun journeyRows(
         val says = sentence(
             "${step.text} at ${if (arrive) trip.destinationName else end.name}", (end.shownPlatform ?: track)?.let { "platform $it" },
             spokenTime(end.plannedAt, end.expectedAt), spokenIn(day.minutesToArrival),
-            after = listOf(exit?.let { "Exit ${it.word}" }, if (anyTrain) "Train binding lifted: any train" else null),
+            after = listOf(
+                if (end.cancelled) "The train does not stop here" else null,
+                exit?.let { "Exit ${it.word}" },
+                if (anyTrain) "Train binding lifted: any train" else null,
+            ),
         )
         spoken("get-off", says) {
             verb("get-off", step)
@@ -1078,6 +1083,8 @@ private fun journeyRows(
                 }
             }
             exit?.let { side -> under("get-off-exit") { ExitFact(side) } }
+            // The stop dropped (the timetable, or the train's own Wi-Fi first): the step cannot happen there.
+            if (end.cancelled) under("get-off-cancelled") { StopCancelledFact() }
         }
     } else if (!compact) {
         end(index)
@@ -1664,5 +1671,14 @@ fun HowAbeonaKnows(evidence: List<Evidence>, day: TravelDay, onUseLocation: (() 
                 if (decides) Text("DECIDES", style = AbeonaType.label, color = brand)
             }
         }
+    }
+}
+
+/** Under where to get off: the train no longer stops there. */
+@Composable
+private fun StopCancelledFact() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(Icons.Rounded.Warning, contentDescription = null, tint = bad.soft.content, modifier = Modifier.size(16.dp))
+        Text("The train does not stop here", style = AbeonaType.meta.copy(fontWeight = FontWeight.SemiBold), color = bad.soft.content)
     }
 }

@@ -5,6 +5,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import io.github.numynox.nexus.abeona.data.Leg
+import io.github.numynox.nexus.abeona.data.Trip
+import io.github.numynox.nexus.abeona.data.toInstantOrNull
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Duration
@@ -56,6 +58,8 @@ data class OnboardStatus(
     val vehicle: String? = null,
     /** The kind of train, from DB's class number ("412" → "ICE 4"). ICE Portal only. */
     val model: String? = null,
+    /** The train's stops with its own forecast, platform and cancellations. ICE Portal only. */
+    val stops: List<OnboardStop> = emptyList(),
 ) {
     val trainLabel: String? get() = listOfNotNull(trainType, trainNumber).joinToString(" ").ifEmpty { null }
 }
@@ -95,6 +99,17 @@ fun interface OnboardSource {
     suspend fun status(): OnboardStatus?
 }
 
+/** One stop as the train's Wi-Fi gives it: its own forecast, not the timetable's. */
+data class OnboardStop(
+    val name: String,
+    /** The station's EVA number, without the portal's "_00". */
+    val eva: String?,
+    /** Expected arrival (departure at the first stop), else the planned time. */
+    val at: Instant?,
+    val platform: String?,
+    val cancelled: Boolean = false,
+)
+
 private val Lenient = Json { ignoreUnknownKeys = true; isLenient = true }
 
 private fun JsonElement?.obj(): JsonObject? = this as? JsonObject
@@ -119,8 +134,10 @@ fun parseIcePortal(statusJson: String, tripJson: String?, at: Instant): OnboardS
     val lat = status["latitude"].num()
     val lon = status["longitude"].num()
     if (speed == null && lat == null) return null
+    // The train names its fix: an invalid one is no position (an older portal may not say).
+    val located = status["gpsStatus"].str()?.equals("VALID", ignoreCase = true) != false
     val answer = tripJson?.let { runCatching { Lenient.parseToJsonElement(it).obj() }.getOrNull() }
-    answer?.takeIf { "trip" !in it && it["stops"] is JsonArray }?.let { return parseNewerTrip(status, it, at) }
+    answer?.takeIf { "trip" !in it && it["stops"] is JsonArray }?.let { return parseNewerTrip(status, it, at, located) }
     val trip = answer?.get("trip").obj()
     val nextEva = trip?.get("stopInfo").obj()?.let { it["actualNext"].str() ?: it["scheduledNext"].str() }
     val stops = (trip?.get("stops") as? JsonArray).orEmpty().mapNotNull { it.obj() }
@@ -135,8 +152,8 @@ fun parseIcePortal(statusJson: String, tripJson: String?, at: Instant): OnboardS
         trainType = trip?.get("trainType").str() ?: status["trainType"].str(),
         trainNumber = number(trip?.get("vzn").str()) ?: number(status["vzn"].str()),
         speedKmh = speed,
-        lat = lat,
-        lon = lon,
+        lat = lat?.takeIf { located },
+        lon = lon?.takeIf { located },
         nextStop = next?.get("station").obj()?.get("name").str(),
         nextStopAt = arrivalMs?.let(Instant::ofEpochMilli),
         nextTrack = next?.get("track").obj()?.let { it["actual"].str() ?: it["scheduled"].str() },
@@ -144,6 +161,18 @@ fun parseIcePortal(statusJson: String, tripJson: String?, at: Instant): OnboardS
         delayReason = reason,
         vehicle = status["tzn"].str(),
         model = iceModel(status["series"].str()),
+        stops = stops.mapNotNull { stop ->
+            val name = stop["station"].obj()?.get("name").str() ?: return@mapNotNull null
+            val times = stop["timetable"].obj()
+            OnboardStop(
+                name = name,
+                eva = stop["station"].obj()?.get("evaNr").str()?.substringBefore('_'),
+                at = times?.let { t ->
+                    (t["actualArrivalTime"].long() ?: t["scheduledArrivalTime"].long() ?: t["actualDepartureTime"].long() ?: t["scheduledDepartureTime"].long())
+                }?.let(Instant::ofEpochMilli),
+                platform = stop["track"].obj()?.let { it["actual"].str() ?: it["scheduled"].str() },
+            )
+        },
     )
 }
 
@@ -163,10 +192,11 @@ fun iceModel(series: String?): String? = when (series?.trim()) {
  * "vzn") and its stops in order, each with ISO times and platforms, the next
  * one by index ("actualNextStop").
  */
-private fun parseNewerTrip(status: JsonObject, trip: JsonObject, at: Instant): OnboardStatus {
+private fun parseNewerTrip(status: JsonObject, trip: JsonObject, at: Instant, located: Boolean): OnboardStatus {
     val stops = (trip["stops"] as? JsonArray).orEmpty().mapNotNull { it.obj() }
     val next = trip["actualNextStop"].long()?.toInt()?.let { stops.getOrNull(it) }
-    val time = next?.let { it["actualTime"].str() ?: it["scheduledTime"].str() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    fun timeOf(stop: JsonObject) = (stop["actualTime"].str() ?: stop["scheduledTime"].str())?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    val time = next?.let(::timeOf)
     val reason = (next?.get("notifications") as? JsonArray).orEmpty()
         .firstNotNullOfOrNull { it.str() ?: it.obj()?.let { n -> n["text"].str() ?: n["message"].str() } }
     return OnboardStatus(
@@ -174,8 +204,8 @@ private fun parseNewerTrip(status: JsonObject, trip: JsonObject, at: Instant): O
         trainType = status["trainType"].str() ?: trip["displayValue"].str()?.substringBefore(' ')?.takeIf { it.any(Char::isLetter) },
         trainNumber = number(trip["vzn"].str()) ?: number(status["vzn"].str()),
         speedKmh = status["speed"].num(),
-        lat = status["latitude"].num(),
-        lon = status["longitude"].num(),
+        lat = status["latitude"].num()?.takeIf { located },
+        lon = status["longitude"].num()?.takeIf { located },
         nextStop = next?.get("stationName").str(),
         nextStopAt = time,
         nextTrack = next?.let { it["actualPlatform"].str() ?: it["scheduledPlatform"].str() },
@@ -183,7 +213,56 @@ private fun parseNewerTrip(status: JsonObject, trip: JsonObject, at: Instant): O
         delayReason = reason,
         vehicle = status["tzn"].str(),
         model = iceModel(status["series"].str()),
+        stops = stops.mapNotNull { stop ->
+            OnboardStop(
+                name = stop["stationName"].str() ?: return@mapNotNull null,
+                eva = stop["stationEvaNumber"].str()?.substringBefore('_'),
+                at = timeOf(stop),
+                platform = stop["actualPlatform"].str() ?: stop["scheduledPlatform"].str(),
+                cancelled = stop["cancelled"]?.prim()?.content == "true",
+            )
+        },
     )
+}
+
+/** The timetable's live times count as stale after this; the train's own then stand in. */
+val STALE_TIMETABLE: Duration = Duration.ofMinutes(5)
+
+/**
+ * [trip] as the train's Wi-Fi sees the ride it names ([status], fresh and
+ * matched, LiveSignals.onboardFor): a stop it calls cancelled is cancelled
+ * always; its expected times and platforms stand in for the timetable's only
+ * when the timetable's are older than [STALE_TIMETABLE] and the train's are
+ * newer. Only for showing: the stored trip keeps the timetable's.
+ */
+fun withTrainTimes(trip: Trip, status: OnboardStatus?): Trip {
+    val k = status?.let { matchOnboardLeg(trip.legs, it) } ?: return trip
+    if (status.stops.isEmpty()) return trip
+    val refreshed = trip.refreshedAt.toInstantOrNull()
+    val stale = refreshed == null || (Duration.between(refreshed, status.at) > STALE_TIMETABLE)
+    fun find(id: String?, name: String) = status.stops.firstOrNull { s ->
+        (s.eva != null && id?.substringBefore('_') == s.eva) || s.name.equals(name, ignoreCase = true)
+    }
+    val leg = trip.legs[k]
+    fun shifted(planned: String?, delay: Duration?): String? =
+        if (delay == null) null else planned.toInstantOrNull()?.plus(delay)?.toString()
+    val to = find(leg.to.id, leg.to.name)?.let { s ->
+        leg.to.copy(
+            current = if (stale) s.at?.toString() ?: leg.to.current else leg.to.current,
+            platform = if (stale) s.platform ?: leg.to.platform else leg.to.platform,
+            cancelled = leg.to.cancelled || s.cancelled,
+        )
+    } ?: leg.to
+    val stopovers = leg.stopovers.map { o ->
+        val s = find(o.id, o.name) ?: return@map o
+        if (!stale) return@map o.copy(cancelled = o.cancelled || s.cancelled)
+        val arrival = s.at?.toString() ?: o.arrival
+        // The train gives one time a stop: the departure keeps its planned dwell behind it.
+        val delay = o.plannedArrival.toInstantOrNull()?.let { p -> s.at?.let { Duration.between(p, it) } }
+        o.copy(arrival = arrival, departure = shifted(o.plannedDeparture, delay) ?: o.departure, cancelled = o.cancelled || s.cancelled)
+    }
+    val changed = leg.copy(to = to, stopovers = stopovers)
+    return if (changed == leg) trip else trip.copy(legs = trip.legs.toMutableList().also { it[k] = changed })
 }
 
 /** The last train a portal named with its number, so one lost answer does not lose it. */

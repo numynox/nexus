@@ -115,6 +115,7 @@ import io.github.numynox.nexus.abeona.ui.live.liveView
 import io.github.numynox.nexus.abeona.live.LiveSignals
 import io.github.numynox.nexus.abeona.live.OnboardStatus
 import io.github.numynox.nexus.abeona.live.TripLocation
+import io.github.numynox.nexus.abeona.live.withTrainTimes
 import io.github.numynox.nexus.abeona.ui.common.isLiveDay
 import io.github.numynox.nexus.abeona.ui.common.rememberTicker
 import io.github.numynox.nexus.abeona.ui.AppViewModel
@@ -370,7 +371,9 @@ fun TripScreen(app: AppViewModel, tripId: String, navigator: Navigator) {
                     detail = state.value,
                     // The live part follows the trains actually taken: a connection
                     // chosen from the alternatives replaces the rest of the plan.
-                    live = state.value.trip.followed.let { trip ->
+                    live = state.value.trip.followed.let { followed ->
+                        // The train's own times stand in while the timetable's are stale (withTrainTimes).
+                        val trip = withTrainTimes(followed, LiveSignals.onboardFor(followed, now, onboard))
                         if (!isLiveDay(trip, now)) {
                             null
                         } else {
@@ -392,6 +395,7 @@ fun TripScreen(app: AppViewModel, tripId: String, navigator: Navigator) {
                                     fixAt = fix?.at,
                                 ),
                                 searchable = searchable,
+                                fromTrain = trip !== followed && trip.legs.zip(followed.legs).any { (a, b) -> a.to.current != b.to.current || a.stopovers != b.stopovers },
                             )
                         }
                     },
@@ -571,6 +575,8 @@ private data class LiveDay(
     val missedShort: Boolean = false,
     /** False once the only stop left is the destination: there is nothing to find another way to. */
     val searchable: Boolean,
+    /** Times shown are the train's own (its Wi-Fi), the timetable's being stale. */
+    val fromTrain: Boolean = false,
 ) {
     val day: TravelDay get() = view.day
 }
@@ -717,7 +723,7 @@ private fun TripList(
                 LiveCard(
                     live.view,
                     approach = approach.forCard(live.day),
-                    status = liveStatus(detail),
+                    status = liveStatus(detail)?.let { if (live.fromTrain) it.copy(text = "${it.text} · times from the train") else it },
                     onAlternatives = onAlternatives,
                     onUseLocation = onUseLocation,
                     lifted = binding,
