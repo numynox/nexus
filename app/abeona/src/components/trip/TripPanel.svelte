@@ -687,9 +687,11 @@
     }
     .map {
       position: sticky;
+      /* Level with the first card, under the top bar (3 rem and its 0.75 rem gap), not with the bar itself. */
+      margin-top: 3.75rem;
       /* Under the top padding; above the tab bar, which a sideways phone still has. */
       top: max(1rem, env(safe-area-inset-top));
-      height: calc(100dvh - max(1rem, env(safe-area-inset-top)) - 5.5rem - env(safe-area-inset-bottom));
+      height: calc(100dvh - max(1rem, env(safe-area-inset-top)) - 3.75rem - 5.5rem - env(safe-area-inset-bottom));
     }
     .map :global(.trip-map) {
       height: 100%;
@@ -714,7 +716,7 @@
   @media (min-width: 64rem) {
     .map {
       top: 2rem;
-      height: calc(100dvh - 4rem);
+      height: calc(100dvh - 4rem - 3.75rem);
     }
   }
 </style>

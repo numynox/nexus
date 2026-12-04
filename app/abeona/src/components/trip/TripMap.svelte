@@ -11,7 +11,7 @@
    * platform.
    */
   import { LocateFixed, Repeat, X } from "lucide-svelte";
-  import { cssColor } from "../../lib/basemap";
+  import { cssColor, isDarkTheme } from "../../lib/basemap";
   import type { ApproachRun, Leg } from "../../lib/transit";
   import { type LabelInput, labelRank, mapName, placeLabels, type ScreenPoint } from "../../lib/maplabels";
   import { type LineKind, type MapMarkerInput, type MapMoment, type MapStop, type Point, tripMap } from "../../lib/tripmap";
@@ -71,6 +71,15 @@
 
   /** How long each view stands while the views take turns. */
   const TOUR_MS = 8000;
+  /** A ride's line, in px; its casing adds CASING either side, in the map's own tone. */
+  const RIDE_WIDTH = 3.5;
+  const CASING = 1.5;
+  /** A stop's dot, in px: the one that matters now, the ends and changes, the stops passed by (Android: stopDot). */
+  const dotRadius = (stop: MapStop) => (stop.highlight ? 6 : stop.role !== "stop" ? 4.5 : 2.5);
+  /** How far names keep from a stop's centre, its ring included (Android: stopRadius). */
+  const dotReach = (stop: MapStop) => (stop.highlight ? 8 : stop.role !== "stop" ? 6 : 4);
+  /** The full-screen controls: the camera keeps the route clear of them. */
+  let controlsEl: HTMLElement | null = $state(null);
 
   /** One look for each kind of line (abeona-design.md §3: burgundy route, muted ahead, bad for what does not run). */
   function lineStyle(kind: LineKind, estimated: boolean) {
@@ -82,17 +91,17 @@
     switch (kind) {
       case "route":
       case "travelled":
-        return { color: primary, weight: 5, opacity: 0.95, casing: !estimated, dashArray: dash };
+        return { color: primary, weight: RIDE_WIDTH, opacity: 1, casing: !estimated, dashArray: dash };
       case "ahead":
-        return { color: primary, weight: 5, opacity: 0.45, casing: !estimated, dashArray: dash };
+        return { color: primary, weight: RIDE_WIDTH, opacity: 0.5, casing: !estimated, dashArray: dash };
       case "later":
-        return { color: muted, weight: 4, opacity: 0.6, casing: false, dashArray: dash };
+        return { color: muted, weight: 3, opacity: 0.6, casing: false, dashArray: dash };
       case "cancelled":
-        return { color: bad, weight: 5, opacity: 0.95, casing: !estimated, dashArray: dash };
+        return { color: bad, weight: RIDE_WIDTH, opacity: 1, casing: !estimated, dashArray: dash };
       case "approach":
-        return { color: muted, weight: 3, opacity: 0.8, casing: false, dashArray: "4 6" };
+        return { color: muted, weight: 2.5, opacity: 0.8, casing: false, dashArray: "4 6" };
       case "walk":
-        return { color: ink, weight: 3, opacity: 0.6, casing: false, dashArray: "2 8" };
+        return { color: ink, weight: 2.5, opacity: 0.6, casing: false, dashArray: "2 6" };
     }
   }
 
@@ -102,7 +111,7 @@
       className: "abeona-map-arrow",
       iconSize: [44, 44],
       iconAnchor: [22, 22],
-      html: `<svg viewBox="0 0 44 44" width="44" height="44" style="transform: rotate(${heading}deg); opacity: ${faded ? 0.45 : 1}" aria-hidden="true"><path d="M22 2 L28 12 L16 12 Z" fill="${color}" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+      html: `<svg viewBox="0 0 44 44" width="44" height="44" style="transform: rotate(${heading}deg); opacity: ${faded ? 0.45 : 1}" aria-hidden="true"><path d="M22 5 L27 13 L17 13 Z" fill="${color}" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
     });
   }
 
@@ -126,19 +135,21 @@
     const ink = cssColor("--ab-ink", "#2a211c");
     const muted = cssColor("--ab-muted", "#6b5f57");
     const card = cssColor("--ab-card", "#ffffff");
+    // The map's own tone: what a casing and a name's halo are drawn in, so they part the route from the tiles without a glare.
+    const ground = isDarkTheme() ? "#262624" : "#ffffff";
     const latLng = (p: Point): [number, number] => [p[1], p[0]];
 
     // The trip under an alternative: muted, so the alternative stands out.
     for (const leg of context) {
       const pts = (leg.polyline && leg.polyline.length > 1 ? leg.polyline : []).map(latLng);
-      if (pts.length > 1) L.polyline(pts, { color: muted, weight: 3, opacity: 0.4, interactive: false }).addTo(layer);
+      if (pts.length > 1) L.polyline(pts, { color: muted, weight: 2.5, opacity: 0.4, interactive: false }).addTo(layer);
     }
 
     for (const line of scene.lines) {
       const style = lineStyle(line.kind, line.estimated);
       const pts = line.points.map(latLng);
-      // A pale casing keeps a ride readable on any basemap; a dashed guess goes without, or the casing would fill its gaps.
-      if (style.casing) L.polyline(pts, { color: card, weight: style.weight + 4, opacity: 0.9, lineCap: "round", lineJoin: "round", interactive: false }).addTo(layer);
+      // A casing in the map's tone keeps a ride readable on any basemap; a dashed guess goes without, or the casing would fill its gaps.
+      if (style.casing) L.polyline(pts, { color: ground, weight: style.weight + 2 * CASING, opacity: 0.9, lineCap: "round", lineJoin: "round", interactive: false }).addTo(layer);
       L.polyline(pts, {
         color: style.color,
         weight: style.weight,
@@ -155,9 +166,9 @@
       const big = stop.role !== "stop";
       const ring = stop.highlight ? primary : stop.passed ? muted : ink;
       const dot = L.circleMarker([stop.lat, stop.lon], {
-        radius: stop.highlight ? 8 : big ? 6 : 3.5,
+        radius: dotRadius(stop),
         color: ring,
-        weight: big || stop.highlight ? 3 : 2,
+        weight: stop.highlight ? 2.5 : big ? 2 : 1.5,
         fillColor: stop.role === "end" && !stop.passed ? ink : card,
         fillOpacity: 1,
         opacity: stop.passed ? 0.7 : 1,
@@ -175,11 +186,12 @@
       const big = stop.role !== "stop";
       if (!(stop.named || (full && (big || zoom >= 10)))) return;
       const el = document.createElement("span");
-      el.className = `abeona-map-label${stop.highlight ? " abeona-map-label-strong" : ""}${stop.passed ? " abeona-map-label-passed" : ""}`;
+      el.className = `abeona-stop-name${stop.highlight ? " abeona-stop-name-strong" : ""}${stop.passed ? " abeona-stop-name-passed" : ""}`;
+      el.style.setProperty("--halo", ground);
       el.textContent = mapName(stop.name);
       const icon = L.divIcon({ className: "abeona-map-name", html: el, iconSize: undefined });
       const name = L.marker([stop.lat, stop.lon], { icon, interactive: false, keyboard: false, zIndexOffset: 1000 - labelRank(stop) }).addTo(layer!);
-      labels.push({ i, stop, name, gap: big || stop.highlight ? 11 : 7 });
+      labels.push({ i, stop, name, gap: stop.highlight ? 9 : big ? 7 : 5 });
     });
 
     // The train to catch, on its way here.
@@ -197,14 +209,14 @@
       if (m.accuracy && m.accuracy > 25) {
         L.circle(at, { radius: m.accuracy, color: primary, weight: 1, opacity: 0.3 * fade, fillColor: primary, fillOpacity: 0.08 * fade, interactive: false }).addTo(layer);
       }
-      L.circleMarker(at, { radius: 18, stroke: false, fillColor: primary, fillOpacity: 0.22 * fade, interactive: false }).addTo(layer);
+      L.circleMarker(at, { radius: 14, stroke: false, fillColor: primary, fillOpacity: 0.22 * fade, interactive: false }).addTo(layer);
       if (m.heading !== null) {
         L.marker(at, { icon: arrowIcon(L, m.heading, primary, m.stale), interactive: false, keyboard: false, zIndexOffset: 900 }).addTo(layer);
       }
       L.circleMarker(at, {
-        radius: 8,
+        radius: 6.5,
         color: m.kind === "timetable" ? primary : card,
-        weight: 3,
+        weight: 2.5,
         opacity: fade,
         fillColor: m.kind === "timetable" ? card : primary,
         fillOpacity: fade,
@@ -233,9 +245,9 @@
       return [p.x, p.y];
     };
     const lines = scene.lines.map((l) => l.points.map((p) => px(p[1], p[0])));
-    const dots: [number, number, number][] = scene.stops.map((s) => [...px(s.lat, s.lon), s.highlight ? 11 : s.role !== "stop" ? 9 : 5] as [number, number, number]);
+    const dots: [number, number, number][] = scene.stops.map((s) => [...px(s.lat, s.lon), dotReach(s)] as [number, number, number]);
     const marks: [number, number, number][] = [];
-    if (scene.marker) marks.push([...px(scene.marker.lat, scene.marker.lon), 20]);
+    if (scene.marker) marks.push([...px(scene.marker.lat, scene.marker.lon), 16]);
     if (scene.train) marks.push([...px(scene.train.lat, scene.train.lon), 15]);
     const inputs: LabelInput[] = [];
     for (const l of labels) {
@@ -264,6 +276,23 @@
     return view === "ride" ? scene.ride : scene.whole;
   }
 
+  /**
+   * The room the camera keeps around the route, in px: enough for a name
+   * above the top stop and below the bottom one, and full screen clear of the
+   * controls (above them upright, beside them on a phone on its side) and the
+   * close button.
+   */
+  function margins(): { topLeft: [number, number]; bottomRight: [number, number] } {
+    if (!full || !map) return { topLeft: [32, 44], bottomRight: [32, 40] };
+    const size = map.getSize();
+    const box = map.getContainer().getBoundingClientRect();
+    const controls = controlsEl?.getBoundingClientRect();
+    const below = controls ? controls.bottom - box.top : 120;
+    const beside = controls ? box.right - controls.left : 280;
+    if (size.x > size.y) return { topLeft: [80, 56], bottomRight: [beside + 32, 56] };
+    return { topLeft: [48, below + 32], bottomRight: [48, 72] };
+  }
+
   let lastKey = "";
   function fit(force = true) {
     const L = leaflet;
@@ -274,11 +303,16 @@
     const key = `${full}|${view}|${pts.map((p) => `${p[0].toFixed(3)},${p[1].toFixed(3)}`).join(";")}`;
     if (!force && key === lastKey) return;
     lastKey = key;
+    const { topLeft, bottomRight } = margins();
     if (pts.length === 1) {
-      map.setView([pts[0][1], pts[0][0]], 15, { animate: !force });
+      // Centred in the room the margins leave.
+      const offset = L.point((topLeft[0] - bottomRight[0]) / 2, (topLeft[1] - bottomRight[1]) / 2);
+      const centre = map.unproject(map.project([pts[0][1], pts[0][0]], 15).subtract(offset), 15);
+      map.setView(centre, 15, { animate: !force });
     } else {
       map.fitBounds(L.latLngBounds(pts.map((p) => [p[1], p[0]] as [number, number])), {
-        padding: full ? [72, 72] : [36, 36],
+        paddingTopLeft: topLeft,
+        paddingBottomRight: bottomRight,
         maxZoom: 15,
         animate: !force,
       });
@@ -356,7 +390,7 @@
 
 <MapFrame class="h-72 rounded-3xl shadow-card sm:h-80 {klass}" label="the trip's map" onready={ready} fit={() => fit(true)} bind:full {expandable}>
   {#snippet controls()}
-    <div class="absolute right-4 top-4 z-[1001] flex flex-col items-end gap-2" style="margin-top: env(safe-area-inset-top)">
+    <div bind:this={controlsEl} class="absolute right-4 top-4 z-[1001] flex flex-col items-end gap-2" style="margin-top: env(safe-area-inset-top)">
       <div class="join rounded-full bg-card shadow-card" role="group" aria-label="What the map shows">
         {#if live}
           <button type="button" class="btn join-item btn-sm rounded-l-full {view === 'now' ? 'btn-primary' : 'btn-ghost'}" aria-pressed={view === "now"} onclick={() => pick("now")}>Now</button>
@@ -422,15 +456,37 @@
     width: 0 !important;
     height: 0 !important;
   }
-  :global(.abeona-map-name > .abeona-map-label) {
+  /*
+   * A stop's name: text with a halo in the map's tone, like the map's own
+   * names but in the app's type and ink; the stop that matters now as a
+   * burgundy chip (abeona-design.md §4, Map).
+   */
+  :global(.abeona-stop-name) {
     position: absolute;
     white-space: nowrap;
+    padding: 0 2px;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--ab-ink);
+    text-shadow:
+      0 0 2px var(--halo),
+      1px 1px 0 var(--halo),
+      -1px -1px 0 var(--halo),
+      1px -1px 0 var(--halo),
+      -1px 1px 0 var(--halo),
+      0 0 4px var(--halo);
   }
-  :global(.abeona-map-label-strong) {
-    color: var(--color-primary-content) !important;
-    background: var(--color-primary) !important;
+  :global(.abeona-stop-name-strong) {
+    padding: 1px 8px;
+    border-radius: 999px;
+    color: var(--color-primary-content);
+    background: var(--color-primary);
+    text-shadow: none;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
   }
-  :global(.abeona-map-label-passed) {
-    opacity: 0.7;
+  :global(.abeona-stop-name-passed) {
+    opacity: 0.6;
   }
 </style>

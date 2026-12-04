@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,7 +65,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -237,10 +244,17 @@ private fun tripStyle(dark: Boolean, ride: Color, walk: Color, broken: Color, in
     val key = BuildConfig.CARTO_API_KEY
     val carto = key.isNotBlank()
     val tiles = if (carto) {
-        val variant = if (dark) "dark_all" else "light_all"
+        val variant = if (dark) "dark_nolabels" else "light_nolabels"
         listOf("a", "b", "c", "d").joinToString(",") { "\"https://$it.basemaps.cartocdn.com/$variant/{z}/{x}/{y}@2x.png?key=$key\"" }
     } else {
         "\"https://tile.openstreetmap.org/{z}/{x}/{y}.png\""
+    }
+    // CARTO's place names as tiles of their own, faded over the land and under the route (lib/basemap.ts).
+    val names = if (carto) {
+        val variant = if (dark) "dark_only_labels" else "light_only_labels"
+        listOf("a", "b", "c", "d").joinToString(",") { "\"https://$it.basemaps.cartocdn.com/$variant/{z}/{x}/{y}@2x.png?key=$key\"" }
+    } else {
+        null
     }
     val attribution = if (carto) "© OpenStreetMap contributors © CARTO" else "© OpenStreetMap contributors"
     // Dark tiles in a dark theme, tuned so roads, water and names still stand out; the web applies the
@@ -250,18 +264,24 @@ private fun tripStyle(dark: Boolean, ride: Color, walk: Color, broken: Color, in
         carto -> """{"raster-brightness-min": 0.16, "raster-brightness-max": 1.0}"""
         else -> """{"raster-brightness-min": 0.81, "raster-brightness-max": 0.09, "raster-hue-rotate": 180, "raster-saturation": -0.5}"""
     }
+    val namesPaint = basePaint.removeSuffix("}").let { if (it.trim() == "{") "{" else "$it," } + "\"raster-opacity\": $BASEMAP_LABEL_OPACITY}"
+    val namesSource = names?.let { "\"names\": {\"type\": \"raster\", \"tiles\": [$it], \"tileSize\": 256, \"maxzoom\": 20}," } ?: ""
+    val namesLayer = names?.let { "{\"id\": \"names\", \"type\": \"raster\", \"source\": \"names\", \"paint\": $namesPaint}," } ?: ""
+    // The map's own tone: a casing in it parts the route from the tiles without a glare.
+    val ground = if (dark) "#262624" else "#FFFFFF"
     val r = hex(ride)
     val empty = """{"type": "geojson", "data": {"type": "FeatureCollection", "features": []}}"""
     val rides = """["match", ["get", "kind"], ["route", "travelled", "ahead", "later", "cancelled"], true, false]"""
     val cased = """["match", ["get", "kind"], ["route", "travelled", "ahead", "cancelled"], true, false]"""
     val colour = """["match", ["get", "kind"], "later", "${hex(quiet)}", "cancelled", "${hex(broken)}", "$r"]"""
-    val opacity = """["match", ["get", "kind"], "ahead", 0.45, "later", 0.6, 0.95]"""
-    val width = """["match", ["get", "kind"], "later", 4, 5]"""
+    val opacity = """["match", ["get", "kind"], "ahead", 0.5, "later", 0.6, 1]"""
+    val width = """["match", ["get", "kind"], "later", 3, $RIDE_WIDTH]"""
     return """
     {
       "version": 8,
       "sources": {
         "base": {"type": "raster", "tiles": [$tiles], "tileSize": 256, "maxzoom": ${if (carto) 20 else 19}, "attribution": "$attribution"},
+        $namesSource
         "$CONTEXT": $empty,
         "$LINES": $empty,
         "$STOPS": $empty,
@@ -269,27 +289,28 @@ private fun tripStyle(dark: Boolean, ride: Color, walk: Color, broken: Color, in
       },
       "layers": [
         {"id": "base", "type": "raster", "source": "base", "paint": $basePaint},
+        $namesLayer
         {"id": "context", "type": "line", "source": "$CONTEXT",
          "layout": {"line-cap": "round", "line-join": "round"},
-         "paint": {"line-color": "${hex(quiet)}", "line-width": 3, "line-opacity": 0.4}},
+         "paint": {"line-color": "${hex(quiet)}", "line-width": 2.5, "line-opacity": 0.4}},
         {"id": "approach", "type": "line", "source": "$LINES", "filter": ["==", ["get", "kind"], "approach"],
-         "paint": {"line-color": "${hex(quiet)}", "line-width": 3, "line-opacity": 0.8, "line-dasharray": [1.4, 2]}},
+         "paint": {"line-color": "${hex(quiet)}", "line-width": 2.5, "line-opacity": 0.8, "line-dasharray": [1.6, 2.4]}},
         {"id": "ride-casing", "type": "line", "source": "$LINES", "filter": ["all", $cased, ["!", ["get", "estimated"]]],
          "layout": {"line-cap": "round", "line-join": "round"},
-         "paint": {"line-color": "#FFFFFF", "line-width": 9, "line-opacity": 0.9}},
+         "paint": {"line-color": "$ground", "line-width": ${RIDE_WIDTH + 2 * CASING}, "line-opacity": 0.9}},
         {"id": "ride", "type": "line", "source": "$LINES", "filter": ["all", $rides, ["!", ["get", "estimated"]]],
          "layout": {"line-cap": "round", "line-join": "round"},
          "paint": {"line-color": $colour, "line-width": $width, "line-opacity": $opacity}},
         {"id": "ride-estimated", "type": "line", "source": "$LINES", "filter": ["all", $rides, ["get", "estimated"]],
          "paint": {"line-color": $colour, "line-width": $width, "line-opacity": $opacity, "line-dasharray": [1.6, 2.4]}},
         {"id": "walk", "type": "line", "source": "$LINES", "filter": ["==", ["get", "kind"], "walk"],
-         "paint": {"line-color": "${hex(walk)}", "line-width": 3, "line-dasharray": [1.5, 1.5]}},
+         "paint": {"line-color": "${hex(walk)}", "line-width": 2.5, "line-dasharray": [1, 2.4]}},
         {"id": "$STOP_LAYER", "type": "circle", "source": "$STOPS",
          "paint": {
-           "circle-radius": ["case", ["get", "hl"], 8, ["get", "big"], 6, 3.5],
+           "circle-radius": ["case", ["get", "hl"], 6, ["get", "big"], 4.5, 2.5],
            "circle-color": ["case", ["all", ["get", "end"], ["!", ["get", "passed"]]], "${hex(ink)}", "#FFFFFF"],
            "circle-stroke-color": ["case", ["get", "hl"], "$r", ["get", "passed"], "${hex(quiet)}", "${hex(ink)}"],
-           "circle-stroke-width": ["case", ["any", ["get", "hl"], ["get", "big"]], 3, 2],
+           "circle-stroke-width": ["case", ["get", "hl"], 2.5, ["get", "big"], 2, 1.5],
            "circle-opacity": ["case", ["get", "passed"], 0.7, 1],
            "circle-stroke-opacity": ["case", ["get", "passed"], 0.7, 1]
          }},
@@ -300,17 +321,17 @@ private fun tripStyle(dark: Boolean, ride: Color, walk: Color, broken: Color, in
            "circle-stroke-color": "$r", "circle-stroke-width": 1, "circle-stroke-opacity": ["case", ["get", "stale"], 0.15, 0.3]
          }},
         {"id": "me-halo", "type": "circle", "source": "$MARKER",
-         "paint": {"circle-radius": 18, "circle-color": "$r", "circle-opacity": ["case", ["get", "stale"], 0.1, 0.22]}},
+         "paint": {"circle-radius": 14, "circle-color": "$r", "circle-opacity": ["case", ["get", "stale"], 0.1, 0.22]}},
         {"id": "me", "type": "circle", "source": "$MARKER",
          "paint": {
-           "circle-radius": 8,
+           "circle-radius": 6.5,
            "circle-color": ["case", ["get", "estimate"], "#FFFFFF", "$r"],
            "circle-opacity": ["case", ["get", "stale"], 0.45, 1],
-           "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 3,
+           "circle-stroke-color": "#FFFFFF", "circle-stroke-width": 2.5,
            "circle-stroke-opacity": ["case", ["get", "stale"], 0.45, 1]
          }},
         {"id": "me-ring", "type": "circle", "source": "$MARKER", "filter": ["==", ["get", "estimate"], true],
-         "paint": {"circle-radius": 8, "circle-opacity": 0, "circle-stroke-color": "$r", "circle-stroke-width": 3}}
+         "paint": {"circle-radius": 6.5, "circle-opacity": 0, "circle-stroke-color": "$r", "circle-stroke-width": 2.5}}
       ]
     }
     """.trimIndent()
@@ -321,6 +342,13 @@ private const val LINES = "lines-source"
 private const val STOPS = "stops-source"
 private const val MARKER = "me-source"
 private const val STOP_LAYER = "stops"
+
+/** A ride's line, in dp; its casing adds [CASING] either side (the web's RIDE_WIDTH and CASING). */
+private const val RIDE_WIDTH = 3.5
+private const val CASING = 1.5
+
+/** How strongly the basemap's own place names show (lib/basemap.ts BASEMAP_LABEL_OPACITY). */
+private const val BASEMAP_LABEL_OPACITY = 0.7
 
 // ── The composable ────────────────────────────────────────────────────────
 
@@ -382,6 +410,8 @@ fun TripMap(
         // The views take turns, Now, This ride, Whole trip, until a hand takes over.
         var touring by rememberSaveable { mutableStateOf(false) }
         var selected by remember { mutableStateOf<MapStop?>(null) }
+        // Where the controls are, so the camera keeps the route clear of them.
+        var controls by remember { mutableStateOf<Rect?>(null) }
         LaunchedEffect(touring, live) {
             if (!touring || !live) return@LaunchedEffect
             while (true) {
@@ -396,7 +426,7 @@ fun TripMap(
         ) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
                 RouteMap(
-                    scene, context, Modifier.fillMaxSize(), interactive = true, full = true, view = view, following = following, live = live,
+                    scene, context, Modifier.fillMaxSize(), interactive = true, full = true, view = view, following = following, live = live, controls = controls,
                     onPanned = {
                         following = false
                         touring = false
@@ -410,7 +440,7 @@ fun TripMap(
                     Icon(Icons.Rounded.Close, contentDescription = "Close the map")
                 }
                 Column(
-                    Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp),
+                    Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).onGloballyPositioned { controls = it.boundsInRoot() },
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -528,12 +558,16 @@ private fun RouteMap(
     view: Framing,
     following: Boolean,
     live: Boolean,
+    controls: Rect? = null,
     onPanned: () -> Unit = {},
     onStop: (MapStop) -> Unit = {},
 ) {
     val ctx = LocalContext.current
+    val density = LocalDensity.current
+    val navigation = WindowInsets.navigationBars.getBottom(density)
+    val margins: (Int, Int) -> IntArray = { w, h -> mapMargins(density, full, w, h, controls, navigation) }
     if ((ctx.applicationContext as? AbeonaApplication)?.mapsAvailable == false) {
-        SchematicTripMap(scene, context, modifier, cameraPoints(scene, view, full, live), full)
+        SchematicTripMap(scene, context, modifier, cameraPoints(scene, view, full, live), full, margins)
         return
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -544,8 +578,6 @@ private fun RouteMap(
     val quiet = muted
     // Stations in ink, whatever the basemap: the dots are white inside.
     val ink = AbeonaColors.Ink
-    val density = LocalDensity.current
-    val padding = with(density) { (if (interactive) 72.dp else 32.dp).roundToPx() }
     val mapView = remember { MapView(ctx).apply { onCreate(null) } }
     var loaded by remember { mutableStateOf<MapLibreMap?>(null) }
     // Moves with the camera, so the names and badges over the map follow it.
@@ -613,7 +645,7 @@ private fun RouteMap(
 
     // The camera: the small map always frames the moment; full screen it follows while following.
     val target = cameraPoints(scene, view, full, live)
-    val targetKey = target.joinToString(";") { "%.3f,%.3f".format(java.util.Locale.ROOT, it.lon, it.lat) } + "|$view|$following"
+    val targetKey = target.joinToString(";") { "%.3f,%.3f".format(java.util.Locale.ROOT, it.lon, it.lat) } + "|$view|$following|${controls?.bottom?.toInt()}|${controls?.left?.toInt()}"
     LaunchedEffect(loaded, targetKey) {
         val map = loaded ?: return@LaunchedEffect
         if (full && !following) return@LaunchedEffect
@@ -624,7 +656,7 @@ private fun RouteMap(
                 CameraPosition.Builder().target(LatLng(target[0].lat, target[0].lon)).zoom(MAX_ZOOM).build()
             } else {
                 val bounds = LatLngBounds.Builder().includes(target.map { LatLng(it.lat, it.lon) }).build()
-                map.getCameraForLatLngBounds(bounds, intArrayOf(padding, padding, padding, padding))?.let {
+                map.getCameraForLatLngBounds(bounds, margins(mapView.width, mapView.height))?.let {
                     CameraPosition.Builder(it).zoom(minOf(it.zoom, MAX_ZOOM)).build()
                 }
             }
@@ -667,12 +699,12 @@ private fun MapOverlay(scene: MapScene, full: Boolean, camera: CameraPosition, p
             val lines = scene.lines.map { line -> line.points.map { at(it.lat, it.lon) } }
             val dots = scene.stops.map { s -> at(s.lat, s.lon).let { ScreenDot(it.x, it.y, stopRadius(s).dp.toPx()) } }
             val marks = listOfNotNull(
-                scene.marker?.let { m -> at(m.lat, m.lon).let { ScreenDot(it.x, it.y, 20.dp.toPx()) } },
+                scene.marker?.let { m -> at(m.lat, m.lon).let { ScreenDot(it.x, it.y, 16.dp.toPx()) } },
                 scene.train?.let { t -> at(t.lat, t.lon).let { ScreenDot(it.x, it.y, 15.dp.toPx()) } },
             )
             val inputs = shown.mapIndexed { k, (i, stop) ->
                 val p = at(stop.lat, stop.lon)
-                val gap = (if (stop.role != StopRole.Stop || stop.highlight != null) 11 else 7).dp.toPx()
+                val gap = labelGap(stop).dp.toPx()
                 LabelInput(i, p.x, p.y, names[k].width.toFloat(), names[k].height.toFloat(), gap, labelRank(stop), stop.highlight != null, mapName(stop.name))
             }
             val space = LabelSpace(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), inset.toFloat(), lines, dots, marks)
@@ -694,8 +726,29 @@ private fun MapOverlay(scene: MapScene, full: Boolean, camera: CameraPosition, p
     }
 }
 
-/** A stop's dot on the map, in dp: the one that matters now largest, then the ends and changes. */
-private fun stopRadius(stop: MapStop): Int = if (stop.highlight != null) 11 else if (stop.role != StopRole.Stop) 9 else 5
+/** How far names keep from a stop's centre, in dp, its ring included: the one that matters now largest, then the ends and changes. */
+private fun stopRadius(stop: MapStop): Int = if (stop.highlight != null) 8 else if (stop.role != StopRole.Stop) 6 else 4
+
+/** Between a stop and its name, in dp. */
+private fun labelGap(stop: MapStop): Int = if (stop.highlight != null) 9 else if (stop.role != StopRole.Stop) 7 else 5
+
+/**
+ * The room the camera keeps around the route, in px as left, top, right,
+ * bottom: enough for a name above the top stop and below the bottom one;
+ * full screen clear of the [controls] (under them upright, beside them on a
+ * phone on its side), the close button and the navigation bar (the web's
+ * margins() in TripMap.svelte).
+ */
+private fun mapMargins(density: Density, full: Boolean, width: Int, height: Int, controls: Rect?, navigation: Int): IntArray = with(density) {
+    if (!full) return intArrayOf(32.dp.roundToPx(), 44.dp.roundToPx(), 32.dp.roundToPx(), 40.dp.roundToPx())
+    val below = controls?.bottom?.toInt() ?: 140.dp.roundToPx()
+    val beside = controls?.let { width - it.left.toInt() } ?: 300.dp.roundToPx()
+    if (width > height) {
+        intArrayOf(80.dp.roundToPx(), 56.dp.roundToPx(), beside + 32.dp.roundToPx(), navigation + 56.dp.roundToPx())
+    } else {
+        intArrayOf(48.dp.roundToPx(), below + 32.dp.roundToPx(), 48.dp.roundToPx(), navigation + 72.dp.roundToPx())
+    }
+}
 
 /** Places a child of [size] px centred on [at]. */
 private fun Modifier.centeredAt(at: PointF, size: Int) = layout { measurable, _ ->
@@ -703,25 +756,33 @@ private fun Modifier.centeredAt(at: PointF, size: Int) = layout { measurable, _ 
     layout(0, 0) { p.place(at.x.roundToInt() - size / 2, at.y.roundToInt() - size / 2) }
 }
 
+/** How a stop's name is set on the map. */
+private val nameStyle = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.12.sp)
+
+/**
+ * A stop's name: text with a halo in the map's tone, like the map's own
+ * names but in the app's type and ink; the stop that matters now as a
+ * burgundy chip (abeona-design.md §4, Map).
+ */
 @Composable
 private fun StopLabel(stop: MapStop, modifier: Modifier = Modifier) {
-    val strong = stop.highlight != null
-    Surface(
-        shape = CircleShape,
-        color = if (strong) burgundy.container else MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = if (strong) burgundy.content else MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 2.dp,
-        modifier = modifier.alpha(if (stop.passed) 0.7f else 1f),
-    ) {
-        Text(
-            mapName(stop.name),
-            style = AbeonaType.meta.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp).widthIn(max = 200.dp),
-        )
+    val name = mapName(stop.name)
+    if (stop.highlight != null) {
+        Surface(shape = CircleShape, color = burgundy.container, contentColor = burgundy.content, shadowElevation = 2.dp, modifier = modifier.alpha(if (stop.passed) 0.6f else 1f)) {
+            Text(name, style = nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp).widthIn(max = 200.dp))
+        }
+        return
+    }
+    val halo = mapGround()
+    Box(modifier.alpha(if (stop.passed) 0.6f else 1f).padding(horizontal = 2.dp)) {
+        Text(name, style = nameStyle.copy(color = halo, drawStyle = Stroke(width = with(LocalDensity.current) { 3.dp.toPx() }, join = StrokeJoin.Round)), maxLines = 1)
+        Text(name, style = nameStyle.copy(drawStyle = Fill), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
     }
 }
+
+/** The map's own tone, which casings and halos are drawn in. */
+@Composable
+private fun mapGround(): Color = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF262624) else Color.White
 
 @Composable
 private fun DirectionArrow(heading: Int, faded: Boolean, modifier: Modifier) {
@@ -730,12 +791,12 @@ private fun DirectionArrow(heading: Int, faded: Boolean, modifier: Modifier) {
         rotate(heading.toFloat()) {
             val c = size.width / 2
             val tip = Path().apply {
-                moveTo(c, 2.dp.toPx())
-                lineTo(c + 6.dp.toPx(), 12.dp.toPx())
-                lineTo(c - 6.dp.toPx(), 12.dp.toPx())
+                moveTo(c, 5.dp.toPx())
+                lineTo(c + 5.dp.toPx(), 13.dp.toPx())
+                lineTo(c - 5.dp.toPx(), 13.dp.toPx())
                 close()
             }
-            drawPath(tip, Color.White, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))
+            drawPath(tip, Color.White, style = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round))
             drawPath(tip, fill)
         }
     }
@@ -755,7 +816,7 @@ private fun TrainBadge(modifier: Modifier) {
 
 /** The scene drawn by coordinates on a soft grid where MapLibre cannot run (the screenshot tests): no tiles, same shapes and names. */
 @Composable
-private fun SchematicTripMap(scene: MapScene, context: List<Leg>, modifier: Modifier, frame: List<MapPoint>, full: Boolean) {
+private fun SchematicTripMap(scene: MapScene, context: List<Leg>, modifier: Modifier, frame: List<MapPoint>, full: Boolean, margins: (Int, Int) -> IntArray) {
     val background = MaterialTheme.colorScheme.surfaceContainer
     val grid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
     val water = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -765,8 +826,8 @@ private fun SchematicTripMap(scene: MapScene, context: List<Leg>, modifier: Modi
     val quiet = muted
     val surface = MaterialTheme.colorScheme.surface
     val ink = MaterialTheme.colorScheme.onSurface
-    val labelBg = MaterialTheme.colorScheme.surfaceContainerLow
     val strongText = burgundy.content
+    val ground = mapGround()
     val measurer = rememberTextMeasurer()
     Canvas(modifier.background(background)) {
         val step = 36.dp.toPx()
@@ -787,16 +848,18 @@ private fun SchematicTripMap(scene: MapScene, context: List<Leg>, modifier: Modi
         if (all.isEmpty()) return@Canvas
         val minX = all.minOf { it.lon }; val maxX = all.maxOf { it.lon }
         val minY = all.minOf { mercatorY(it.lat) }; val maxY = all.maxOf { mercatorY(it.lat) }
-        val pad = 32.dp.toPx()
+        val (left, top, right, bottom) = margins(size.width.toInt(), size.height.toInt()).toList()
         val street = 0.01
         val spanX = (maxX - minX).coerceAtLeast(street) * PI / 180
         val spanY = (maxY - minY).coerceAtLeast(street * PI / 180)
-        val scale = minOf((size.width - 2 * pad) / spanX, (size.height - 2 * pad) / spanY).toFloat()
+        val roomX = size.width - left - right
+        val roomY = size.height - top - bottom
+        val scale = minOf(roomX / spanX, roomY / spanY).toFloat()
         val midX = (minX + maxX) / 2 * PI / 180
         val midY = (minY + maxY) / 2
         fun place(p: MapPoint) = Offset(
-            size.width / 2 + ((p.lon * PI / 180 - midX)).toFloat() * scale,
-            size.height / 2 - (mercatorY(p.lat) - midY).toFloat() * scale,
+            left + roomX / 2 + ((p.lon * PI / 180 - midX)).toFloat() * scale,
+            top + roomY / 2 - (mercatorY(p.lat) - midY).toFloat() * scale,
         )
         fun path(points: List<MapPoint>) = Path().apply {
             val o = points.map(::place)
@@ -804,26 +867,26 @@ private fun SchematicTripMap(scene: MapScene, context: List<Leg>, modifier: Modi
         }
         context.filter { !it.isWalk }.forEach { leg ->
             val pts = legPoints(leg)
-            if (pts.size >= 2) drawPath(path(pts), quiet.copy(alpha = 0.4f), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+            if (pts.size >= 2) drawPath(path(pts), quiet.copy(alpha = 0.4f), style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
         }
         scene.lines.forEach { line ->
             if (line.points.size < 2) return@forEach
             val p = path(line.points)
             when (line.kind) {
-                LineKind.Walk -> drawPath(p, walk, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx()))))
-                LineKind.Approach -> drawPath(p, quiet.copy(alpha = 0.8f), style = Stroke(3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 7.dp.toPx()))))
+                LineKind.Walk -> drawPath(p, walk, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 6.dp.toPx()))))
+                LineKind.Approach -> drawPath(p, quiet.copy(alpha = 0.8f), style = Stroke(2.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 7.dp.toPx()))))
                 else -> {
                     val colour = when (line.kind) {
                         LineKind.Cancelled -> broken
                         LineKind.Later -> quiet.copy(alpha = 0.6f)
-                        LineKind.Ahead -> ride.copy(alpha = 0.45f)
+                        LineKind.Ahead -> ride.copy(alpha = 0.5f)
                         else -> ride
                     }
-                    val width = if (line.kind == LineKind.Later) 4.dp.toPx() else 5.dp.toPx()
+                    val width = if (line.kind == LineKind.Later) 3.dp.toPx() else RIDE_WIDTH.toFloat().dp.toPx()
                     if (line.estimated) {
                         drawPath(p, colour, style = Stroke(width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 12.dp.toPx()))))
                     } else {
-                        if (line.kind != LineKind.Later) drawPath(p, surface, style = Stroke(width + 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        if (line.kind != LineKind.Later) drawPath(p, ground.copy(alpha = 0.9f), style = Stroke(width + (2 * CASING).toFloat().dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                         drawPath(p, colour, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
                     }
                 }
@@ -832,11 +895,11 @@ private fun SchematicTripMap(scene: MapScene, context: List<Leg>, modifier: Modi
         scene.stops.forEach { stop ->
             val c = place(MapPoint(stop.lon, stop.lat))
             val big = stop.role != StopRole.Stop
-            val radius = (if (stop.highlight != null) 8 else if (big) 6 else 3.5f).toFloat().dp.toPx()
+            val radius = (if (stop.highlight != null) 6f else if (big) 4.5f else 2.5f).dp.toPx()
             val ring = if (stop.highlight != null) ride else if (stop.passed) quiet else ink
             val fill = if (stop.role == StopRole.End && !stop.passed) ink else surface
             drawCircle(fill, radius = radius, center = c)
-            drawCircle(ring, radius = radius, center = c, style = Stroke((if (big || stop.highlight != null) 3 else 2).dp.toPx()))
+            drawCircle(ring, radius = radius, center = c, style = Stroke((if (stop.highlight != null) 2.5f else if (big) 2f else 1.5f).dp.toPx()))
         }
         scene.train?.let { t ->
             val c = place(MapPoint(t.lon, t.lat))
@@ -847,20 +910,20 @@ private fun SchematicTripMap(scene: MapScene, context: List<Leg>, modifier: Modi
         scene.marker?.let { m ->
             val c = place(MapPoint(m.lon, m.lat))
             val a = if (m.stale) 0.45f else 1f
-            drawCircle(ride.copy(alpha = 0.22f * a), radius = 18.dp.toPx(), center = c)
+            drawCircle(ride.copy(alpha = 0.22f * a), radius = 14.dp.toPx(), center = c)
             if (m.kind == MarkerKind.Timetable) {
-                drawCircle(surface, radius = 8.dp.toPx(), center = c)
-                drawCircle(ride, radius = 8.dp.toPx(), center = c, style = Stroke(3.dp.toPx()))
+                drawCircle(surface, radius = 6.5.dp.toPx(), center = c)
+                drawCircle(ride, radius = 6.5.dp.toPx(), center = c, style = Stroke(2.5.dp.toPx()))
             } else {
-                drawCircle(surface.copy(alpha = a), radius = 10.dp.toPx(), center = c)
-                drawCircle(ride.copy(alpha = a), radius = 7.dp.toPx(), center = c)
+                drawCircle(Color.White.copy(alpha = a), radius = 7.75.dp.toPx(), center = c)
+                drawCircle(ride.copy(alpha = a), radius = 5.25.dp.toPx(), center = c)
             }
             m.heading?.let { h ->
                 rotate(h.toFloat(), pivot = c) {
                     val tip = Path().apply {
-                        moveTo(c.x, c.y - 20.dp.toPx())
-                        lineTo(c.x + 6.dp.toPx(), c.y - 10.dp.toPx())
-                        lineTo(c.x - 6.dp.toPx(), c.y - 10.dp.toPx())
+                        moveTo(c.x, c.y - 17.dp.toPx())
+                        lineTo(c.x + 5.dp.toPx(), c.y - 9.dp.toPx())
+                        lineTo(c.x - 5.dp.toPx(), c.y - 9.dp.toPx())
                         close()
                     }
                     drawPath(tip, ride.copy(alpha = a))
@@ -870,20 +933,22 @@ private fun SchematicTripMap(scene: MapScene, context: List<Leg>, modifier: Modi
         // The names, as the map overlay places them (placeLabels).
         val shown = scene.stops.withIndex().filter { (_, stop) -> stop.named || (full && stop.role != StopRole.Stop) }
         val texts = shown.map { (_, stop) ->
-            measurer.measure(mapName(stop.name), TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (stop.highlight != null) strongText else ink))
+            measurer.measure(mapName(stop.name), nameStyle.copy(color = if (stop.highlight != null) strongText else ink))
         }
+        // The halos as layouts of their own: drawText's colour does not reach a layout's own spans.
+        val halos = shown.map { (_, stop) -> measurer.measure(mapName(stop.name), nameStyle.copy(color = ground, drawStyle = Stroke(3.dp.toPx(), join = StrokeJoin.Round))) }
         fun at(p: MapPoint) = place(p).let { ScreenPoint(it.x, it.y) }
         val inputs = shown.mapIndexed { k, (i, stop) ->
             val p = at(MapPoint(stop.lon, stop.lat))
-            val gap = (if (stop.role != StopRole.Stop || stop.highlight != null) 11 else 7).dp.toPx()
-            LabelInput(i, p.x, p.y, texts[k].size.width + 20.dp.toPx(), texts[k].size.height + 4.dp.toPx(), gap, labelRank(stop), stop.highlight != null, mapName(stop.name))
+            val chip = stop.highlight != null
+            LabelInput(i, p.x, p.y, texts[k].size.width + (if (chip) 16 else 4).dp.toPx(), texts[k].size.height + (if (chip) 2 else 0).dp.toPx(), labelGap(stop).dp.toPx(), labelRank(stop), stop.highlight != null, mapName(stop.name))
         }
         val space = LabelSpace(
             size.width, size.height, 6.dp.toPx(),
             scene.lines.map { line -> line.points.map(::at) },
             scene.stops.map { s -> at(MapPoint(s.lon, s.lat)).let { ScreenDot(it.x, it.y, stopRadius(s).dp.toPx()) } },
             listOfNotNull(
-                scene.marker?.let { m -> at(MapPoint(m.lon, m.lat)).let { ScreenDot(it.x, it.y, 20.dp.toPx()) } },
+                scene.marker?.let { m -> at(MapPoint(m.lon, m.lat)).let { ScreenDot(it.x, it.y, 16.dp.toPx()) } },
                 scene.train?.let { t -> at(MapPoint(t.lon, t.lat)).let { ScreenDot(it.x, it.y, 15.dp.toPx()) } },
             ),
         )
@@ -892,8 +957,16 @@ private fun SchematicTripMap(scene: MapScene, context: List<Leg>, modifier: Modi
             val spot = places[i] ?: return@forEachIndexed
             val w = inputs[k].width
             val h = inputs[k].height
-            drawRoundRect(if (stop.highlight != null) ride else labelBg, topLeft = Offset(spot.left.toFloat(), spot.top.toFloat()), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
-            drawText(texts[k], topLeft = Offset(spot.left + 10.dp.toPx(), spot.top + 2.dp.toPx()))
+            val alpha = if (stop.passed) 0.6f else 1f
+            if (stop.highlight != null) {
+                drawRoundRect(ride.copy(alpha = alpha), topLeft = Offset(spot.left.toFloat(), spot.top.toFloat()), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
+                drawText(texts[k], topLeft = Offset(spot.left + 8.dp.toPx(), spot.top + 1.dp.toPx()), alpha = alpha)
+            } else {
+                val at = Offset(spot.left + 2.dp.toPx(), spot.top.toFloat())
+                drawText(halos[k], topLeft = at, alpha = alpha)
+                // Fill said again: the halo's stroke otherwise stays on the shared text paint.
+                drawText(texts[k], topLeft = at, alpha = alpha, drawStyle = Fill)
+            }
         }
     }
 }
