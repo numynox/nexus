@@ -1,0 +1,392 @@
+{
+  "cases": [
+    {
+      "name": "free: above its stop",
+      "labels": [
+        {
+          "id": 0,
+          "x": 180,
+          "y": 120,
+          "width": 100,
+          "height": 22,
+          "gap": 11,
+          "rank": 0,
+          "required": true,
+          "text": "A"
+        }
+      ],
+      "space": {
+        "width": 360,
+        "height": 240,
+        "inset": 6,
+        "lines": [],
+        "dots": [],
+        "marks": []
+      },
+      "expect": [
+        {
+          "id": 0,
+          "left": 130,
+          "top": 87
+        }
+      ]
+    },
+    {
+      "name": "a route straight up through the stop: beside it",
+      "labels": [
+        {
+          "id": 0,
+          "x": 180,
+          "y": 120,
+          "width": 100,
+          "height": 22,
+          "gap": 11,
+          "rank": 0,
+          "required": true,
+          "text": "A"
+        }
+      ],
+      "space": {
+        "width": 360,
+        "height": 240,
+        "inset": 6,
+        "lines": [
+          [
+            [
+              180,
+              0
+            ],
+            [
+              180,
+              240
+            ]
+          ]
+        ],
+        "dots": [],
+        "marks": []
+      },
+      "expect": [
+        {
+          "id": 0,
+          "left": 191,
+          "top": 109
+        }
+      ]
+    },
+    {
+      "name": "a route just above the stop: below it",
+      "labels": [
+        {
+          "id": 0,
+          "x": 180,
+          "y": 120,
+          "width": 100,
+          "height": 22,
+          "gap": 11,
+          "rank": 0,
+          "required": true,
+          "text": "A"
+        }
+      ],
+      "space": {
+        "width": 360,
+        "height": 240,
+        "inset": 6,
+        "lines": [
+          [
+            [
+              0,
+              98
+            ],
+            [
+              360,
+              98
+            ]
+          ]
+        ],
+        "dots": [],
+        "marks": []
+      },
+      "expect": [
+        {
+          "id": 0,
+          "left": 130,
+          "top": 131
+        }
+      ]
+    },
+    {
+      "name": "at the right edge, a route down through it: on the side with room",
+      "labels": [
+        {
+          "id": 0,
+          "x": 340,
+          "y": 20,
+          "width": 160,
+          "height": 22,
+          "gap": 11,
+          "rank": 0,
+          "required": true,
+          "text": "A"
+        }
+      ],
+      "space": {
+        "width": 360,
+        "height": 240,
+        "inset": 6,
+        "lines": [
+          [
+            [
+              340,
+              0
+            ],
+            [
+              340,
+              240
+            ]
+          ]
+        ],
+        "dots": [],
+        "marks": []
+      },
+      "expect": [
+        {
+          "id": 0,
+          "left": 169,
+          "top": 9
+        }
+      ]
+    },
+    {
+      "name": "the traveller standing on the stop: a step further out",
+      "labels": [
+        {
+          "id": 0,
+          "x": 180,
+          "y": 120,
+          "width": 100,
+          "height": 22,
+          "gap": 11,
+          "rank": 0,
+          "required": true,
+          "text": "A"
+        }
+      ],
+      "space": {
+        "width": 360,
+        "height": 240,
+        "inset": 6,
+        "lines": [
+          [
+            [
+              180,
+              0
+            ],
+            [
+              180,
+              240
+            ]
+          ]
+        ],
+        "dots": [],
+        "marks": [
+          [
+            180,
+            120,
+            20
+          ]
+        ]
+      },
+      "expect": [
+        {
+          "id": 0,
+          "left": 207,
+          "top": 109
+        }
+      ]
+    },
+    {
+      "name": "two names that want one place: the second goes elsewhere, a third is left out",
+      "labels": [
+        {
+          "id": 0,
+          "x": 170,
+          "y": 120,
+          "width": 100,
+          "height": 22,
+          "gap": 11,
+          "rank": 0,
+          "required": true,
+          "text": "Next"
+        },
+        {
+          "id": 1,
+          "x": 190,
+          "y": 120,
+          "width": 100,
+          "height": 22,
+          "gap": 11,
+          "rank": 2,
+          "required": false,
+          "text": "End"
+        },
+        {
+          "id": 2,
+          "x": 180,
+          "y": 120,
+          "width": 300,
+          "height": 22,
+          "gap": 11,
+          "rank": 5,
+          "required": false,
+          "text": "Stop"
+        }
+      ],
+      "space": {
+        "width": 360,
+        "height": 240,
+        "inset": 6,
+        "lines": [],
+        "dots": [
+          [
+            170,
+            120,
+            8
+          ],
+          [
+            190,
+            120,
+            8
+          ],
+          [
+            180,
+            120,
+            4
+          ]
+        ],
+        "marks": []
+      },
+      "expect": [
+        {
+          "id": 0,
+          "left": 120,
+          "top": 87
+        },
+        {
+          "id": 1,
+          "left": 140,
+          "top": 131
+        }
+      ]
+    },
+    {
+      "name": "the same name twice: written once",
+      "labels": [
+        {
+          "id": 0,
+          "x": 180,
+          "y": 120,
+          "width": 100,
+          "height": 22,
+          "gap": 11,
+          "rank": 0,
+          "required": true,
+          "text": "München Hbf"
+        },
+        {
+          "id": 1,
+          "x": 60,
+          "y": 60,
+          "width": 100,
+          "height": 22,
+          "gap": 11,
+          "rank": 3,
+          "required": false,
+          "text": "München Hbf"
+        }
+      ],
+      "space": {
+        "width": 360,
+        "height": 240,
+        "inset": 6,
+        "lines": [],
+        "dots": [],
+        "marks": []
+      },
+      "expect": [
+        {
+          "id": 0,
+          "left": 130,
+          "top": 87
+        }
+      ]
+    },
+    {
+      "name": "a stop out of view: no name",
+      "labels": [
+        {
+          "id": 0,
+          "x": -20,
+          "y": 120,
+          "width": 100,
+          "height": 22,
+          "gap": 11,
+          "rank": 0,
+          "required": true,
+          "text": "A"
+        }
+      ],
+      "space": {
+        "width": 360,
+        "height": 240,
+        "inset": 6,
+        "lines": [],
+        "dots": [],
+        "marks": []
+      },
+      "expect": []
+    }
+  ],
+  "names": [
+    {
+      "name": "Rovereto, Stazione di Rovereto",
+      "expect": "Rovereto"
+    },
+    {
+      "name": "Innsbruck Hauptbahnhof",
+      "expect": "Innsbruck Hbf"
+    },
+    {
+      "name": "Kufstein Bahnhof",
+      "expect": "Kufstein"
+    },
+    {
+      "name": "München Hbf Gl.5-10",
+      "expect": "München Hbf"
+    },
+    {
+      "name": "Kassel Bahnhof Wilhelmshöhe",
+      "expect": "Kassel Bahnhof Wilhelmshöhe"
+    },
+    {
+      "name": "Liège, Guillemins Bf",
+      "expect": "Liège, Guillemins Bf"
+    },
+    {
+      "name": "VERONA PORTA NUOVA",
+      "expect": "Verona Porta Nuova"
+    },
+    {
+      "name": "BRESCIA",
+      "expect": "Brescia"
+    },
+    {
+      "name": "Frankfurt(Main)Hbf",
+      "expect": "Frankfurt(Main)Hbf"
+    },
+    {
+      "name": "ICE",
+      "expect": "ICE"
+    }
+  ]
+}

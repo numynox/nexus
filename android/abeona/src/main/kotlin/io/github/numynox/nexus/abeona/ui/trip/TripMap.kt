@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -79,6 +80,8 @@ import io.github.numynox.nexus.abeona.BuildConfig
 import io.github.numynox.nexus.abeona.data.Leg
 import io.github.numynox.nexus.abeona.data.toInstantOrNull
 import io.github.numynox.nexus.abeona.domain.ApproachRun
+import io.github.numynox.nexus.abeona.domain.LabelInput
+import io.github.numynox.nexus.abeona.domain.LabelSpace
 import io.github.numynox.nexus.abeona.domain.LineKind
 import io.github.numynox.nexus.abeona.domain.MapMarkerInput
 import io.github.numynox.nexus.abeona.domain.MapMoment
@@ -86,8 +89,13 @@ import io.github.numynox.nexus.abeona.domain.MapPoint
 import io.github.numynox.nexus.abeona.domain.MapScene
 import io.github.numynox.nexus.abeona.domain.MapStop
 import io.github.numynox.nexus.abeona.domain.MarkerKind
+import io.github.numynox.nexus.abeona.domain.ScreenDot
+import io.github.numynox.nexus.abeona.domain.ScreenPoint
 import io.github.numynox.nexus.abeona.domain.StopRole
+import io.github.numynox.nexus.abeona.domain.labelRank
 import io.github.numynox.nexus.abeona.domain.legPoints
+import io.github.numynox.nexus.abeona.domain.mapName
+import io.github.numynox.nexus.abeona.domain.placeLabels
 import io.github.numynox.nexus.abeona.domain.tripMap
 import io.github.numynox.nexus.abeona.ui.AbeonaColors
 import io.github.numynox.nexus.abeona.ui.AbeonaType
@@ -605,13 +613,29 @@ private fun MapOverlay(scene: MapScene, full: Boolean, camera: CameraPosition, p
     val density = LocalDensity.current
     val zoom = camera.zoom
     val inset = with(density) { 6.dp.roundToPx() }
+    // Named: what matters now on the small map; every stop full screen, the passed-by ones once zoomed in.
+    val shown = scene.stops.withIndex().filter { (_, stop) -> stop.named || (full && (stop.role != StopRole.Stop || zoom >= 10.0)) }
     Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
-        scene.stops.forEach { stop ->
-            val big = stop.role != StopRole.Stop
-            if (!(stop.named || (full && (big || zoom >= 10.0)))) return@forEach
-            val at = place(stop.lat, stop.lon)
-            val gap = with(density) { (if (big || stop.highlight != null) 12.dp else 8.dp).roundToPx() }
-            StopLabel(stop, Modifier.above(at, gap, inset))
+        // The names, where placeLabels finds room: beside the stop, clear of the route, the dots and each other.
+        Layout(content = { shown.forEach { (_, stop) -> StopLabel(stop) } }, modifier = Modifier.fillMaxSize()) { measurables, constraints ->
+            val names = measurables.map { it.measure(androidx.compose.ui.unit.Constraints()) }
+            fun at(lat: Double, lon: Double) = place(lat, lon).let { ScreenPoint(it.x, it.y) }
+            val lines = scene.lines.map { line -> line.points.map { at(it.lat, it.lon) } }
+            val dots = scene.stops.map { s -> at(s.lat, s.lon).let { ScreenDot(it.x, it.y, stopRadius(s).dp.toPx()) } }
+            val marks = listOfNotNull(
+                scene.marker?.let { m -> at(m.lat, m.lon).let { ScreenDot(it.x, it.y, 20.dp.toPx()) } },
+                scene.train?.let { t -> at(t.lat, t.lon).let { ScreenDot(it.x, it.y, 15.dp.toPx()) } },
+            )
+            val inputs = shown.mapIndexed { k, (i, stop) ->
+                val p = at(stop.lat, stop.lon)
+                val gap = (if (stop.role != StopRole.Stop || stop.highlight != null) 11 else 7).dp.toPx()
+                LabelInput(i, p.x, p.y, names[k].width.toFloat(), names[k].height.toFloat(), gap, labelRank(stop), stop.highlight != null, mapName(stop.name))
+            }
+            val space = LabelSpace(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), inset.toFloat(), lines, dots, marks)
+            val places = placeLabels(inputs, space).associateBy { it.id }
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                shown.forEachIndexed { k, (i, _) -> places[i]?.let { names[k].place(it.left, it.top) } }
+            }
         }
         scene.marker?.let { m ->
             m.heading?.let { heading ->
@@ -626,27 +650,8 @@ private fun MapOverlay(scene: MapScene, full: Boolean, camera: CameraPosition, p
     }
 }
 
-/**
- * Places a child with its bottom centre [gap] px above [at], kept [inset] px
- * inside the map: a stop near a side gets its name shifted inwards, one whose
- * name would be cut off at the top gets it below. A stop out of view keeps its name out of view too.
- */
-private fun Modifier.above(at: PointF, gap: Int, inset: Int) = layout { measurable, constraints ->
-    val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-    val width = constraints.maxWidth
-    val height = constraints.maxHeight
-    val x = at.x.roundToInt()
-    val y = at.y.roundToInt()
-    val inView = x in 0..width && y in 0..height
-    var left = x - p.width / 2
-    var top = y - p.height - gap
-    if (inView) {
-        left = left.coerceIn(inset, maxOf(inset, width - inset - p.width))
-        // Below only when above would be cut off: a name that fits stays where it is read best.
-        if (top < 0) top = y + gap
-    }
-    layout(0, 0) { p.place(left, top) }
-}
+/** A stop's dot on the map, in dp: the one that matters now largest, then the ends and changes. */
+private fun stopRadius(stop: MapStop): Int = if (stop.highlight != null) 11 else if (stop.role != StopRole.Stop) 9 else 5
 
 /** Places a child of [size] px centred on [at]. */
 private fun Modifier.centeredAt(at: PointF, size: Int) = layout { measurable, _ ->
@@ -655,7 +660,7 @@ private fun Modifier.centeredAt(at: PointF, size: Int) = layout { measurable, _ 
 }
 
 @Composable
-private fun StopLabel(stop: MapStop, modifier: Modifier) {
+private fun StopLabel(stop: MapStop, modifier: Modifier = Modifier) {
     val strong = stop.highlight != null
     Surface(
         shape = CircleShape,
@@ -665,7 +670,7 @@ private fun StopLabel(stop: MapStop, modifier: Modifier) {
         modifier = modifier.alpha(if (stop.passed) 0.7f else 1f),
     ) {
         Text(
-            stop.name,
+            mapName(stop.name),
             style = AbeonaType.meta.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -818,24 +823,33 @@ private fun SchematicTripMap(scene: MapScene, context: List<Leg>, modifier: Modi
                 }
             }
         }
-        // The names, as the map overlay places them.
-        scene.stops.forEach { stop ->
-            val big = stop.role != StopRole.Stop
-            if (!(stop.named || (full && big))) return@forEach
-            val c = place(MapPoint(stop.lon, stop.lat))
-            val strong = stop.highlight != null
-            val text = measurer.measure(stop.name, TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (strong) strongText else ink))
-            val w = text.size.width + 20.dp.toPx()
-            val h = text.size.height + 4.dp.toPx()
-            val gap = (if (big || strong) 12 else 8).dp.toPx()
-            // Kept inside the frame, as the overlay keeps them: shifted in from a side, below the stop at the
-            // top. A stop out of view keeps its name out of view.
-            val inView = c.x in 0f..size.width && c.y in 0f..size.height
-            val inset = 6.dp.toPx()
-            val left = (c.x - w / 2).let { if (inView) it.coerceIn(inset, maxOf(inset, size.width - inset - w)) else it }
-            val top = (c.y - gap - h).let { if (inView && it < 0f) c.y + gap else it }
-            drawRoundRect(if (strong) ride else labelBg, topLeft = Offset(left, top), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
-            drawText(text, topLeft = Offset(left + 10.dp.toPx(), top + 2.dp.toPx()))
+        // The names, as the map overlay places them (placeLabels).
+        val shown = scene.stops.withIndex().filter { (_, stop) -> stop.named || (full && stop.role != StopRole.Stop) }
+        val texts = shown.map { (_, stop) ->
+            measurer.measure(mapName(stop.name), TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (stop.highlight != null) strongText else ink))
+        }
+        fun at(p: MapPoint) = place(p).let { ScreenPoint(it.x, it.y) }
+        val inputs = shown.mapIndexed { k, (i, stop) ->
+            val p = at(MapPoint(stop.lon, stop.lat))
+            val gap = (if (stop.role != StopRole.Stop || stop.highlight != null) 11 else 7).dp.toPx()
+            LabelInput(i, p.x, p.y, texts[k].size.width + 20.dp.toPx(), texts[k].size.height + 4.dp.toPx(), gap, labelRank(stop), stop.highlight != null, mapName(stop.name))
+        }
+        val space = LabelSpace(
+            size.width, size.height, 6.dp.toPx(),
+            scene.lines.map { line -> line.points.map(::at) },
+            scene.stops.map { s -> at(MapPoint(s.lon, s.lat)).let { ScreenDot(it.x, it.y, stopRadius(s).dp.toPx()) } },
+            listOfNotNull(
+                scene.marker?.let { m -> at(MapPoint(m.lon, m.lat)).let { ScreenDot(it.x, it.y, 20.dp.toPx()) } },
+                scene.train?.let { t -> at(MapPoint(t.lon, t.lat)).let { ScreenDot(it.x, it.y, 15.dp.toPx()) } },
+            ),
+        )
+        val places = placeLabels(inputs, space).associateBy { it.id }
+        shown.forEachIndexed { k, (i, stop) ->
+            val spot = places[i] ?: return@forEachIndexed
+            val w = inputs[k].width
+            val h = inputs[k].height
+            drawRoundRect(if (stop.highlight != null) ride else labelBg, topLeft = Offset(spot.left.toFloat(), spot.top.toFloat()), size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
+            drawText(texts[k], topLeft = Offset(spot.left + 10.dp.toPx(), spot.top + 2.dp.toPx()))
         }
     }
 }

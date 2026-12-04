@@ -11,6 +11,7 @@
   import { LocateFixed, X } from "lucide-svelte";
   import { cssColor } from "../../lib/basemap";
   import type { ApproachRun, Leg } from "../../lib/transit";
+  import { type LabelInput, labelRank, mapName, placeLabels, type ScreenPoint } from "../../lib/maplabels";
   import { type LineKind, type MapMarkerInput, type MapMoment, type MapStop, type Point, tripMap } from "../../lib/tripmap";
   import MapFrame from "../MapFrame.svelte";
   import PlatformBox from "../common/PlatformBox.svelte";
@@ -59,6 +60,10 @@
   let following = $state(true);
   let selected = $state<MapStop | null>(null);
   let zoom = $state(0);
+  /** The stops' names on the map, placed by layoutLabels. */
+  let labels: { i: number; stop: MapStop; name: import("leaflet").Marker; gap: number }[] = [];
+  /** The map has a view: before it, nothing can be projected. */
+  let viewSet = false;
 
   /** One look for each kind of line (abeona-design.md §3: burgundy route, muted ahead, bad for what does not run). */
   function lineStyle(kind: LineKind, estimated: boolean) {
@@ -150,21 +155,25 @@
         fillOpacity: 1,
         opacity: stop.passed ? 0.7 : 1,
       });
-      // Named: what matters now on the small map; every stop full screen, the passed-by ones once zoomed in.
-      const named = stop.named || (full && (big || zoom >= 10));
-      if (named) {
-        dot.bindTooltip(stop.name, {
-          permanent: true,
-          direction: "top",
-          offset: [0, big || stop.highlight ? -8 : -4],
-          className: `abeona-map-label${stop.highlight ? " abeona-map-label-strong" : ""}${stop.passed ? " abeona-map-label-passed" : ""}`,
-        });
-      }
       dot.on("click", () => {
         if (full) selected = stop;
       });
       dot.addTo(layer);
     }
+
+    // Their names, where placeLabels puts them (layoutLabels): what matters now on the small map; every stop
+    // full screen, the passed-by ones once zoomed in.
+    labels = [];
+    scene.stops.forEach((stop, i) => {
+      const big = stop.role !== "stop";
+      if (!(stop.named || (full && (big || zoom >= 10)))) return;
+      const el = document.createElement("span");
+      el.className = `abeona-map-label${stop.highlight ? " abeona-map-label-strong" : ""}${stop.passed ? " abeona-map-label-passed" : ""}`;
+      el.textContent = mapName(stop.name);
+      const icon = L.divIcon({ className: "abeona-map-name", html: el, iconSize: undefined });
+      const name = L.marker([stop.lat, stop.lon], { icon, interactive: false, keyboard: false, zIndexOffset: 1000 - labelRank(stop) }).addTo(layer!);
+      labels.push({ i, stop, name, gap: big || stop.highlight ? 11 : 7 });
+    });
 
     // The train to catch, on its way here.
     if (scene.train) {
@@ -199,35 +208,46 @@
         )
         .addTo(layer);
     }
-    keepLabelsInside();
+    layoutLabels();
   }
 
   /**
-   * Keeps every name inside the map, as the Android overlay does: one near a
-   * side is shifted inwards, one cut off at the top goes below its point. A point
-   * out of view keeps its name out of view too. Uses the CSS translate
-   * property, which Leaflet's own transform and margin leave alone.
+   * Puts the stops' names where placeLabels finds room for them, as the
+   * Android overlay does: beside the stop, clear of the route, the dots and
+   * each other, inside the map. A name with no room but over another one is
+   * hidden. Again after every move, as the room changes with the view.
    */
-  function keepLabelsInside() {
-    if (!map || !layer) return;
-    const inset = 6;
-    const box = map.getContainer().getBoundingClientRect();
-    layer.eachLayer((l) => {
-      const tip = (l as import("leaflet").Layer).getTooltip?.();
-      const el = tip?.getElement();
-      const latLng = (l as import("leaflet").Marker).getLatLng?.();
-      if (!tip?.options.permanent || !el || !latLng || !map) return;
-      el.style.translate = "";
-      const at = map.latLngToContainerPoint(latLng);
-      if (at.x < 0 || at.x > box.width || at.y < 0 || at.y > box.height) return;
-      const r = el.getBoundingClientRect();
-      const left = r.left - box.left;
-      const top = r.top - box.top;
-      const dx = Math.min(Math.max(left, inset), Math.max(inset, box.width - inset - r.width)) - left;
-      // Below the point, by as much as it sat above it, only when above would be cut off.
-      const dy = top < 0 ? at.y + (at.y - (top + r.height)) - top : 0;
-      if (dx !== 0 || dy !== 0) el.style.translate = `${Math.round(dx)}px ${Math.round(dy)}px`;
-    });
+  function layoutLabels() {
+    if (!map || !viewSet || labels.length === 0) return;
+    const m = map;
+    const size = m.getSize();
+    const px = (lat: number, lon: number): ScreenPoint => {
+      const p = m.latLngToContainerPoint([lat, lon]);
+      return [p.x, p.y];
+    };
+    const lines = scene.lines.map((l) => l.points.map((p) => px(p[1], p[0])));
+    const dots: [number, number, number][] = scene.stops.map((s) => [...px(s.lat, s.lon), s.highlight ? 11 : s.role !== "stop" ? 9 : 5] as [number, number, number]);
+    const marks: [number, number, number][] = [];
+    if (scene.marker) marks.push([...px(scene.marker.lat, scene.marker.lon), 20]);
+    if (scene.train) marks.push([...px(scene.train.lat, scene.train.lon), 15]);
+    const inputs: LabelInput[] = [];
+    for (const l of labels) {
+      const el = l.name.getElement()?.firstElementChild as HTMLElement | null | undefined;
+      if (!el) continue;
+      const [x, y] = px(l.stop.lat, l.stop.lon);
+      inputs.push({ id: l.i, x, y, width: el.offsetWidth, height: el.offsetHeight, gap: l.gap, rank: labelRank(l.stop), required: l.stop.highlight !== null, text: el.textContent ?? "" });
+    }
+    const places = new Map(placeLabels(inputs, { width: size.x, height: size.y, inset: 6, lines, dots, marks }).map((p) => [p.id, p]));
+    for (const l of labels) {
+      const el = l.name.getElement()?.firstElementChild as HTMLElement | null | undefined;
+      if (!el) continue;
+      const place = places.get(l.i);
+      el.style.visibility = place ? "" : "hidden";
+      if (!place) continue;
+      const [x, y] = px(l.stop.lat, l.stop.lon);
+      el.style.left = `${place.left - x}px`;
+      el.style.top = `${place.top - y}px`;
+    }
   }
 
   /** What the camera keeps in view: the moment's frame, the ride, or the trip. */
@@ -264,13 +284,17 @@
     layer = L.layerGroup().addTo(created);
     zoom = created.getZoom();
     created.on("zoomend", () => (zoom = created.getZoom()));
-    created.on("move zoomend resize", keepLabelsInside);
+    created.on("moveend zoomend resize", layoutLabels);
     // A pan or pinch by hand stops following, until "Back to now".
     created.on("dragstart", () => {
       if (full) following = false;
     });
     draw();
     fit();
+    created.whenReady(() => {
+      viewSet = true;
+      layoutLabels();
+    });
   }
 
   $effect(() => {
@@ -350,9 +374,19 @@
 
 <style>
   :global(.abeona-map-arrow),
-  :global(.abeona-map-train) {
+  :global(.abeona-map-train),
+  :global(.abeona-map-name) {
     background: none;
     border: none;
+  }
+  /* A name's box sits at its stop; layoutLabels moves it by its left and top. */
+  :global(.abeona-map-name) {
+    width: 0 !important;
+    height: 0 !important;
+  }
+  :global(.abeona-map-name > .abeona-map-label) {
+    position: absolute;
+    white-space: nowrap;
   }
   :global(.abeona-map-label-strong) {
     color: var(--color-primary-content) !important;
