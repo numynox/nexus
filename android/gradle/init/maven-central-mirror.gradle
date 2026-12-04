@@ -1,5 +1,6 @@
-// Google's mirror of Maven Central, for sandboxes where Central answers 429
-// (Too Many Requests): cloud agent sessions. Not used by CI or a laptop.
+// Google's mirror of Maven Central, for where Central answers 429 (Too Many
+// Requests) or drops the download: cloud agent sessions, and CI
+// (android-app.yml). Not needed on a laptop.
 //   ./gradlew -I gradle/init/maven-central-mirror.gradle :abeona:recordRoborazziDebug
 // It puts the mirror first, drops Central itself, and points Robolectric's
 // own download of its Android runtime jars at the mirror too. See

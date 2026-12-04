@@ -17,7 +17,13 @@ from the session's proxy, whose status showed no load.
 ## Impact
 Without a warm `~/.gradle` cache, `recordRoborazziDebug` and
 `assembleRelease` cannot run in such a session, so changes under `android/`
-cannot be verified there. CI and laptops are not affected.
+cannot be verified there. Laptops are not affected.
+
+CI was hit too, from 2026-12-04: on two pushes to `main` in a row (and on
+the re-run of each) Robolectric's runtime download from Central failed
+(`MavenArtifactFetcher` … `IOException`), while pull requests passed. That
+download is outside the Gradle cache, so every run makes it, and the
+release is not published.
 
 ## Workaround
 `android/gradle/init/maven-central-mirror.gradle`, an init script passed
@@ -39,4 +45,8 @@ What did not work, and why:
   a folder, it is not a cache location (`LocalDependencyResolver` fails).
 
 ## Resolution
-None needed beyond the script while the sandboxes share an egress address.
+Since 2026-12-04 CI (`android-app.yml`) runs Gradle with the same init
+script, and caches Robolectric's runtime (`~/.m2/repository/org/robolectric`,
+keyed on the Robolectric version and the apps' SDK levels), so a run only
+downloads it when one of those changes. Sessions still pass the script by
+hand.

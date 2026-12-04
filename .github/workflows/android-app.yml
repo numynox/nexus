@@ -64,6 +64,17 @@ jobs:
           # Only main writes the cache; pull requests read it.
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
+      - name: Cache Robolectric's Android runtime
+        # Robolectric fetches its Android runtime (android-all-instrumented,
+        # ~190 MB a level) at test time into ~/.m2, outside the Gradle cache:
+        # without this every run downloads it again, and a refused download
+        # fails the build (.agents/brain/issues/maven-central-rate-limit.md).
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/*/src/test/resources/robolectric.properties', 'android/core/*/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-${{ runner.os }}-
+
       - name: Decode signing key
         id: signing
         env:
@@ -88,8 +99,11 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          ./gradlew ":$APP:recordRoborazziDebug" :core:data:testDebugUnitTest :core:update:testDebugUnitTest ":$APP:assembleRelease"
-          version="$(./gradlew -q ":$APP:printVersionName")"
+          # Google's mirror of Maven Central: Robolectric downloads its ~190 MB
+          # Android runtime at test time, outside the Gradle cache, and Central
+          # refused it on pushes to main (.agents/brain/issues/maven-central-rate-limit.md).
+          ./gradlew -I gradle/init/maven-central-mirror.gradle ":$APP:recordRoborazziDebug" :core:data:testDebugUnitTest :core:update:testDebugUnitTest ":$APP:assembleRelease"
+          version="$(./gradlew -I gradle/init/maven-central-mirror.gradle -q ":$APP:printVersionName")"
           echo "APP_VERSION=${version}" >> "$GITHUB_ENV"
           cp "$APP/build/outputs/apk/release/$APP-release.apk" "$RUNNER_TEMP/$APP-${version}.apk"
 
