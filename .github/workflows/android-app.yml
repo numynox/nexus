@@ -88,8 +88,11 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          ./gradlew ":$APP:recordRoborazziDebug" :core:data:testDebugUnitTest :core:update:testDebugUnitTest ":$APP:assembleRelease"
-          version="$(./gradlew -q ":$APP:printVersionName")"
+          # Google's mirror of Maven Central: Robolectric downloads its ~190 MB
+          # Android runtime at test time, outside the Gradle cache, and Central
+          # refused it on pushes to main (.agents/brain/issues/maven-central-rate-limit.md).
+          ./gradlew -I gradle/init/maven-central-mirror.gradle ":$APP:recordRoborazziDebug" :core:data:testDebugUnitTest :core:update:testDebugUnitTest ":$APP:assembleRelease"
+          version="$(./gradlew -I gradle/init/maven-central-mirror.gradle -q ":$APP:printVersionName")"
           echo "APP_VERSION=${version}" >> "$GITHUB_ENV"
           cp "$APP/build/outputs/apk/release/$APP-release.apk" "$RUNNER_TEMP/$APP-${version}.apk"
 
