@@ -154,6 +154,12 @@ class LiveDashboardScreenshots {
         onboard = OnboardStatus("ICE Portal", "ICE", "25", 247.0, 49.94, 9.50, "Würzburg Hbf", at(75), "4", at(46)),
     )
 
+    /** The portal answered without its trip: on the Wi-Fi, but which train it did not say. */
+    @Test fun howAbeonaKnowsWifiWithoutNumber() = sheet(
+        "59k2-how-abeona-knows-wifi-no-number", 46,
+        onboard = OnboardStatus("ICE Portal", "ICE", null, 247.0, 49.94, 9.50, null, null, null, at(46)),
+    )
+
     @Test fun howAbeonaKnowsTimetable() = sheet("59l-how-abeona-knows-timetable", 20)
 
     @Test fun beforeLeaving() = shot("59a-live-before-leaving", "Before leaving · by the timetable", -25)
