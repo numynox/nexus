@@ -10,7 +10,7 @@
    * a hand takes over, names every stop, and a tapped stop shows its time and
    * platform.
    */
-  import { LocateFixed, Repeat, X } from "lucide-svelte";
+  import { Check, ChevronDown, LocateFixed, Repeat, Route, TrainFront, X } from "lucide-svelte";
   import { cssColor, isDarkTheme } from "../../lib/basemap";
   import type { ApproachRun, Leg } from "../../lib/transit";
   import { type LabelInput, labelRank, mapName, placeLabels, type ScreenPoint } from "../../lib/maplabels";
@@ -60,8 +60,18 @@
   /** Full screen: what the camera keeps in view. "now" follows the moment until the map is panned. */
   let view = $state<"now" | "ride" | "trip">("now");
   let following = $state(true);
-  /** Full screen on the travel day: the views take turns, Now, This ride, Whole trip, until a hand takes over. */
-  let touring = $state(false);
+  /**
+   * On the travel day the views take turns, Now, This ride, Whole trip, on the
+   * small map and full screen alike, until one is chosen from the menu or the
+   * map is panned.
+   */
+  let touring = $state(true);
+  const VIEWS = [
+    { id: "now", label: "Now" },
+    { id: "ride", label: "This ride" },
+    { id: "trip", label: "Whole trip" },
+  ] as const;
+  const viewLabel = $derived(VIEWS.find((v) => v.id === view)?.label ?? "Now");
   let selected = $state<MapStop | null>(null);
   let zoom = $state(0);
   /** The stops' names on the map, placed by layoutLabels. */
@@ -271,8 +281,9 @@
 
   /** What the camera keeps in view: the moment's frame, the ride, or the trip. */
   function target(): Point[] {
-    if (!full) return live ? scene.frame : scene.whole;
-    if (view === "now") return live ? scene.close : scene.whole;
+    if (!live) return scene.whole;
+    // "Now" is the moment's frame on the small map, close up full screen.
+    if (view === "now") return full ? scene.close : scene.frame;
     return view === "ride" ? scene.ride : scene.whole;
   }
 
@@ -283,7 +294,8 @@
    * close button.
    */
   function margins(): { topLeft: [number, number]; bottomRight: [number, number] } {
-    if (!full || !map) return { topLeft: [32, 44], bottomRight: [32, 40] };
+    // Under the view menu (12 + 32) with room for a name above the top stop.
+    if (!full || !map) return { topLeft: [32, 60], bottomRight: [32, 40] };
     const size = map.getSize();
     const box = map.getContainer().getBoundingClientRect();
     const controls = controlsEl?.getBoundingClientRect();
@@ -358,12 +370,8 @@
   });
 
   $effect(() => {
-    // Opening or closing starts again from the moment.
-    if (!full) {
-      selected = null;
-      view = "now";
-      touring = false;
-    }
+    // Opening or closing frames the view again; the view and the cycle carry over.
+    if (!full) selected = null;
     following = true;
   });
 
@@ -379,41 +387,82 @@
     choose(next);
   }
 
+  function cycle() {
+    touring = true;
+    choose(view);
+  }
+
+  /** Closes the menu a choice was made in. */
+  function done(event: Event) {
+    const menu = (event.currentTarget as HTMLElement).closest("details");
+    if (menu) menu.open = false;
+  }
+
   $effect(() => {
-    // Touring: the next view every TOUR_MS, as long as the map is live and full screen.
-    if (!touring || !full || !live) return;
+    // Touring: the next view every TOUR_MS while the map is live (a still preview never tours).
+    if (!touring || !live || !expandable) return;
     const order = ["now", "ride", "trip"] as const;
     const timer = setInterval(() => choose(order[(order.indexOf(view) + 1) % order.length]), TOUR_MS);
     return () => clearInterval(timer);
   });
 </script>
 
+{#snippet viewMenu(align: string)}
+  <!-- The one control over the map: what it frames, and a menu to cycle or choose (Android: ViewMenu). -->
+  <details class="dropdown {align}">
+    <summary
+      class="btn btn-sm list-none gap-1.5 rounded-full border-none bg-card pl-3 pr-2 shadow-card"
+      aria-label={`Map view: ${viewLabel}${!following ? ", moved by hand" : touring ? ", cycling through the views" : ""}`}
+    >
+      {#if !following}
+        <LocateFixed class="h-4 w-4" aria-hidden="true" />
+      {:else if touring}
+        <Repeat class="h-4 w-4 text-brand" aria-hidden="true" />
+      {:else if view === "ride"}
+        <TrainFront class="h-4 w-4" aria-hidden="true" />
+      {:else if view === "trip"}
+        <Route class="h-4 w-4" aria-hidden="true" />
+      {:else}
+        <LocateFixed class="h-4 w-4" aria-hidden="true" />
+      {/if}
+      <span class="t-meta font-semibold text-ink">{viewLabel}</span>
+      <ChevronDown class="h-4 w-4" aria-hidden="true" />
+    </summary>
+    <ul class="menu dropdown-content z-[1002] mt-2 w-48 rounded-2xl bg-card p-2 shadow-card">
+      <li>
+        <button type="button" onclick={(e) => { done(e); cycle(); }}>
+          <Repeat class="h-4 w-4" aria-hidden="true" /> Cycle views
+          {#if touring}<Check class="ml-auto h-4 w-4 text-brand" aria-label="On" />{/if}
+        </button>
+      </li>
+      <li class="my-1 h-px bg-base-300" aria-hidden="true"></li>
+      {#each VIEWS as option (option.id)}
+        <li>
+          <button type="button" onclick={(e) => { done(e); pick(option.id); }}>
+            {#if option.id === "now"}<LocateFixed class="h-4 w-4" aria-hidden="true" />{:else if option.id === "ride"}<TrainFront class="h-4 w-4" aria-hidden="true" />{:else}<Route class="h-4 w-4" aria-hidden="true" />{/if}
+            {option.label}
+            {#if !touring && view === option.id}<Check class="ml-auto h-4 w-4 text-brand" aria-label="Shown" />{/if}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  </details>
+{/snippet}
+
 <MapFrame class="h-72 rounded-3xl shadow-card sm:h-80 {klass}" label="the trip's map" onready={ready} fit={() => fit(true)} bind:full {expandable}>
+  {#snippet preview()}
+    {#if live}
+      <div class="absolute left-3 top-3 z-[501]">{@render viewMenu("")}</div>
+    {/if}
+  {/snippet}
   {#snippet controls()}
     <div bind:this={controlsEl} class="absolute right-4 top-4 z-[1001] flex flex-col items-end gap-2" style="margin-top: env(safe-area-inset-top)">
-      <div class="join rounded-full bg-card shadow-card" role="group" aria-label="What the map shows">
-        {#if live}
-          <button type="button" class="btn join-item btn-sm rounded-l-full {view === 'now' ? 'btn-primary' : 'btn-ghost'}" aria-pressed={view === "now"} onclick={() => pick("now")}>Now</button>
-          <button type="button" class="btn join-item btn-sm {view === 'ride' ? 'btn-primary' : 'btn-ghost'}" aria-pressed={view === "ride"} onclick={() => pick("ride")}>This ride</button>
-        {/if}
-        <button type="button" class="btn join-item btn-sm rounded-r-full {live ? '' : 'rounded-l-full'} {view === 'trip' || (!live && view === 'now') ? 'btn-primary' : 'btn-ghost'}" aria-pressed={view === "trip"} onclick={() => pick("trip")}>Whole trip</button>
-      </div>
       {#if live}
-        <button
-          type="button"
-          class="btn btn-sm rounded-full shadow-card {touring ? 'btn-primary' : 'bg-card'}"
-          aria-pressed={touring}
-          onclick={() => {
-            touring = !touring;
-            if (touring) choose(view);
-          }}
-        >
-          <Repeat class="h-4 w-4" aria-hidden="true" /> Cycle views
-        </button>
+        {@render viewMenu("dropdown-end")}
       {/if}
-      {#if !following}
+      {#if !live && !following}
         <button type="button" class="btn btn-sm rounded-full bg-card shadow-card" onclick={() => choose(view)}>
-          <LocateFixed class="h-4 w-4" aria-hidden="true" /> {view === "now" && live ? "Back to now" : "Recentre"}
+          <LocateFixed class="h-4 w-4" aria-hidden="true" /> Recentre
         </button>
       {/if}
     </div>
