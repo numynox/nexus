@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Train
 import androidx.compose.material3.FilledTonalIconButton
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -111,6 +113,7 @@ import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.tan
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonArray
 import kotlinx.serialization.json.addJsonObject
@@ -376,7 +379,17 @@ fun TripMap(
     if (fullScreen) {
         var view by rememberSaveable { mutableStateOf(Framing.Now) }
         var following by rememberSaveable { mutableStateOf(true) }
+        // The views take turns, Now, This ride, Whole trip, until a hand takes over.
+        var touring by rememberSaveable { mutableStateOf(false) }
         var selected by remember { mutableStateOf<MapStop?>(null) }
+        LaunchedEffect(touring, live) {
+            if (!touring || !live) return@LaunchedEffect
+            while (true) {
+                delay(TOUR_MILLIS)
+                view = Framing.entries[(view.ordinal + 1) % Framing.entries.size]
+                following = true
+            }
+        }
         Dialog(
             onDismissRequest = { fullScreen = false },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -384,7 +397,10 @@ fun TripMap(
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
                 RouteMap(
                     scene, context, Modifier.fillMaxSize(), interactive = true, full = true, view = view, following = following, live = live,
-                    onPanned = { following = false },
+                    onPanned = {
+                        following = false
+                        touring = false
+                    },
                     onStop = { selected = it },
                 )
                 FilledTonalIconButton(
@@ -398,7 +414,15 @@ fun TripMap(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    ViewChoice(view, live) { view = it; following = true }
+                    ViewChoice(view, live) {
+                        view = it
+                        following = true
+                        touring = false
+                    }
+                    if (live) CycleButton(touring) {
+                        touring = !touring
+                        following = true
+                    }
                     if (!following) {
                         Surface(
                             onClick = { following = true },
@@ -416,6 +440,26 @@ fun TripMap(
                     StopSheet(stop, onClose = { selected = null }, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
                 }
             }
+        }
+    }
+}
+
+/** How long each view stands while the views take turns. */
+private const val TOUR_MILLIS = 8_000L
+
+/** "Cycle views": Now, This ride and Whole trip take turns, [on] filled in burgundy. */
+@Composable
+private fun CycleButton(on: Boolean, onToggle: () -> Unit) {
+    Surface(
+        onClick = onToggle,
+        shape = CircleShape,
+        color = if (on) burgundy.container else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (on) burgundy.content else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.semantics { stateDescription = if (on) "On" else "Off" },
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Icons.Rounded.Repeat, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text("Cycle views", style = AbeonaType.meta.copy(fontWeight = FontWeight.SemiBold))
         }
     }
 }

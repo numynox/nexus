@@ -6,9 +6,11 @@
    * named, the traveller with a direction, and the train to catch on its way
    * here; the small map frames what this moment is about. Full screen it
    * follows the traveller until panned, frames the ride or the whole trip on
-   * request, names every stop, and a tapped stop shows its time and platform.
+   * request or cycles through Now, This ride and Whole trip on its own until
+   * a hand takes over, names every stop, and a tapped stop shows its time and
+   * platform.
    */
-  import { LocateFixed, X } from "lucide-svelte";
+  import { LocateFixed, Repeat, X } from "lucide-svelte";
   import { cssColor } from "../../lib/basemap";
   import type { ApproachRun, Leg } from "../../lib/transit";
   import { type LabelInput, labelRank, mapName, placeLabels, type ScreenPoint } from "../../lib/maplabels";
@@ -58,12 +60,17 @@
   /** Full screen: what the camera keeps in view. "now" follows the moment until the map is panned. */
   let view = $state<"now" | "ride" | "trip">("now");
   let following = $state(true);
+  /** Full screen on the travel day: the views take turns, Now, This ride, Whole trip, until a hand takes over. */
+  let touring = $state(false);
   let selected = $state<MapStop | null>(null);
   let zoom = $state(0);
   /** The stops' names on the map, placed by layoutLabels. */
   let labels: { i: number; stop: MapStop; name: import("leaflet").Marker; gap: number }[] = [];
   /** The map has a view: before it, nothing can be projected. */
   let viewSet = false;
+
+  /** How long each view stands while the views take turns. */
+  const TOUR_MS = 8000;
 
   /** One look for each kind of line (abeona-design.md §3: burgundy route, muted ahead, bad for what does not run). */
   function lineStyle(kind: LineKind, estimated: boolean) {
@@ -287,7 +294,10 @@
     created.on("moveend zoomend resize", layoutLabels);
     // A pan or pinch by hand stops following, until "Back to now".
     created.on("dragstart", () => {
-      if (full) following = false;
+      if (full) {
+        following = false;
+        touring = false;
+      }
     });
     draw();
     fit();
@@ -318,6 +328,7 @@
     if (!full) {
       selected = null;
       view = "now";
+      touring = false;
     }
     following = true;
   });
@@ -327,6 +338,20 @@
     following = true;
     fit(false);
   }
+
+  /** A view chosen by hand ends the tour. */
+  function pick(next: "now" | "ride" | "trip") {
+    touring = false;
+    choose(next);
+  }
+
+  $effect(() => {
+    // Touring: the next view every TOUR_MS, as long as the map is live and full screen.
+    if (!touring || !full || !live) return;
+    const order = ["now", "ride", "trip"] as const;
+    const timer = setInterval(() => choose(order[(order.indexOf(view) + 1) % order.length]), TOUR_MS);
+    return () => clearInterval(timer);
+  });
 </script>
 
 <MapFrame class="h-72 rounded-3xl shadow-card sm:h-80 {klass}" label="the trip's map" onready={ready} fit={() => fit(true)} bind:full {expandable}>
@@ -334,11 +359,24 @@
     <div class="absolute right-4 top-4 z-[1001] flex flex-col items-end gap-2" style="margin-top: env(safe-area-inset-top)">
       <div class="join rounded-full bg-card shadow-card" role="group" aria-label="What the map shows">
         {#if live}
-          <button type="button" class="btn join-item btn-sm rounded-l-full {view === 'now' ? 'btn-primary' : 'btn-ghost'}" aria-pressed={view === "now"} onclick={() => choose("now")}>Now</button>
-          <button type="button" class="btn join-item btn-sm {view === 'ride' ? 'btn-primary' : 'btn-ghost'}" aria-pressed={view === "ride"} onclick={() => choose("ride")}>This ride</button>
+          <button type="button" class="btn join-item btn-sm rounded-l-full {view === 'now' ? 'btn-primary' : 'btn-ghost'}" aria-pressed={view === "now"} onclick={() => pick("now")}>Now</button>
+          <button type="button" class="btn join-item btn-sm {view === 'ride' ? 'btn-primary' : 'btn-ghost'}" aria-pressed={view === "ride"} onclick={() => pick("ride")}>This ride</button>
         {/if}
-        <button type="button" class="btn join-item btn-sm rounded-r-full {live ? '' : 'rounded-l-full'} {view === 'trip' || (!live && view === 'now') ? 'btn-primary' : 'btn-ghost'}" aria-pressed={view === "trip"} onclick={() => choose("trip")}>Whole trip</button>
+        <button type="button" class="btn join-item btn-sm rounded-r-full {live ? '' : 'rounded-l-full'} {view === 'trip' || (!live && view === 'now') ? 'btn-primary' : 'btn-ghost'}" aria-pressed={view === "trip"} onclick={() => pick("trip")}>Whole trip</button>
       </div>
+      {#if live}
+        <button
+          type="button"
+          class="btn btn-sm rounded-full shadow-card {touring ? 'btn-primary' : 'bg-card'}"
+          aria-pressed={touring}
+          onclick={() => {
+            touring = !touring;
+            if (touring) choose(view);
+          }}
+        >
+          <Repeat class="h-4 w-4" aria-hidden="true" /> Cycle views
+        </button>
+      {/if}
       {#if !following}
         <button type="button" class="btn btn-sm rounded-full bg-card shadow-card" onclick={() => choose(view)}>
           <LocateFixed class="h-4 w-4" aria-hidden="true" /> {view === "now" && live ? "Back to now" : "Recentre"}
