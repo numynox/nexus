@@ -126,5 +126,42 @@
         "frame": [[8.0, 50.0]]
       }
     }
+  ],
+  "turns": [
+    {
+      "name": "on board, 45 min before getting off: the views take turns",
+      "moment": "on_board",
+      "legIndex": 0,
+      "now": "2026-11-03T10:15:00Z",
+      "expect": true
+    },
+    {
+      "name": "on board, 8 min before getting off: held on Now",
+      "moment": "on_board",
+      "legIndex": 0,
+      "now": "2026-11-03T10:52:00Z",
+      "expect": false
+    },
+    {
+      "name": "waiting at the station: held on Now",
+      "moment": "at_station",
+      "legIndex": 0,
+      "now": "2026-11-03T09:55:00Z",
+      "expect": false
+    },
+    {
+      "name": "changing: held on Now",
+      "moment": "changing",
+      "legIndex": 1,
+      "now": "2026-11-03T11:05:00Z",
+      "expect": false
+    },
+    {
+      "name": "off the travel day: no turns",
+      "moment": "overview",
+      "legIndex": null,
+      "now": "2026-11-01T09:00:00Z",
+      "expect": false
+    }
   ]
 }

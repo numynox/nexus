@@ -106,6 +106,22 @@ val STALE_MARKER: Duration = Duration.ofMinutes(2)
 /** On board full screen, where to get off is framed with the next stop once it is this close. */
 val EXIT_FRAME: Duration = Duration.ofMinutes(30)
 
+/** Within this of getting off, the views stop taking turns: the map stays on "Now" to follow. */
+val HOLD_NOW: Duration = Duration.ofMinutes(10)
+
+/**
+ * Whether the map's views may take turns (Now, This ride, Whole trip): only on
+ * board with the stop to get off at further than [HOLD_NOW] away. Waiting at
+ * the station, changing and close to getting off the map stays on "Now".
+ * As tripmap.ts viewsTakeTurns.
+ */
+fun viewsTakeTurns(moment: MapMoment, legs: List<Leg>, legIndex: Int?, now: Instant): Boolean {
+    if (moment != MapMoment.OnBoard || legIndex == null) return false
+    val to = legs.getOrNull(legIndex)?.to ?: return false
+    val exitAt = to.current.toInstantOrNull() ?: to.planned.toInstantOrNull() ?: return true
+    return Duration.between(now, exitAt) > HOLD_NOW
+}
+
 /** The arrival stop and the next departure stop of a change closer than this are one place. */
 private const val SAME_PLACE_METRES = 40.0
 

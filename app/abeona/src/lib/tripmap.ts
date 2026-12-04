@@ -202,6 +202,21 @@ function approachLeg(run: ApproachRun) {
   };
 }
 
+/** Within this of getting off, the views stop taking turns: the map stays on "Now" to follow. */
+export const HOLD_NOW_MS = 10 * 60_000;
+
+/**
+ * Whether the map's views may take turns (Now, This ride, Whole trip): only on
+ * board with the stop to get off at further than HOLD_NOW_MS away. Waiting at
+ * the station, changing and close to getting off the map stays on "Now".
+ */
+export function viewsTakeTurns(moment: MapMoment, legs: Leg[], legIndex: number | null, now: number): boolean {
+  if (moment !== "on_board" || legIndex === null) return false;
+  const to = legs[legIndex]?.to;
+  const exitAt = ms(to?.current) ?? ms(to?.planned);
+  return exitAt === null || exitAt - now > HOLD_NOW_MS;
+}
+
 export function tripMap(input: MapInput): MapScene {
   const { legs, moment, now } = input;
   const live = moment !== "overview" && moment !== "arrived";

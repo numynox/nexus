@@ -114,6 +114,7 @@ import io.github.numynox.nexus.abeona.domain.legPoints
 import io.github.numynox.nexus.abeona.domain.mapName
 import io.github.numynox.nexus.abeona.domain.placeLabels
 import io.github.numynox.nexus.abeona.domain.tripMap
+import io.github.numynox.nexus.abeona.domain.viewsTakeTurns
 import io.github.numynox.nexus.abeona.ui.AbeonaColors
 import io.github.numynox.nexus.abeona.ui.AbeonaType
 import io.github.numynox.nexus.abeona.ui.bad
@@ -391,7 +392,10 @@ fun TripMap(
     // (Now, This ride, Whole trip) until one is chosen from the menu or the map is panned.
     var view by rememberSaveable { mutableStateOf(Framing.Now) }
     var touring by rememberSaveable { mutableStateOf(true) }
-    val tours = live && expandable && touring
+    // Waiting at the station, changing and close to getting off, the cycle holds on "Now" to follow.
+    val turns = viewsTakeTurns(moment, legs, legIndex, now)
+    LaunchedEffect(turns) { if (!turns && touring) view = Framing.Now }
+    val tours = live && expandable && touring && turns
     LaunchedEffect(tours) {
         if (!tours) return@LaunchedEffect
         while (true) {

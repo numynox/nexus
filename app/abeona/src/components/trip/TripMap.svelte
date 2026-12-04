@@ -11,10 +11,11 @@
    * platform.
    */
   import { Check, ChevronDown, LocateFixed, Repeat, Route, TrainFront, X } from "lucide-svelte";
+  import { untrack } from "svelte";
   import { cssColor, isDarkTheme } from "../../lib/basemap";
   import type { ApproachRun, Leg } from "../../lib/transit";
   import { type LabelInput, labelRank, mapName, placeLabels, type ScreenPoint } from "../../lib/maplabels";
-  import { type LineKind, type MapMarkerInput, type MapMoment, type MapStop, type Point, tripMap } from "../../lib/tripmap";
+  import { type LineKind, type MapMarkerInput, type MapMoment, type MapStop, type Point, tripMap, viewsTakeTurns } from "../../lib/tripmap";
   import MapFrame from "../MapFrame.svelte";
   import PlatformBox from "../common/PlatformBox.svelte";
   import ShiftedTime from "../common/ShiftedTime.svelte";
@@ -400,9 +401,15 @@
     if (menu) menu.open = false;
   }
 
+  // Waiting at the station, changing and close to getting off, the cycle holds on "Now" to follow.
+  const turns = $derived(viewsTakeTurns(moment, legs, legIndex, now));
+  $effect(() => {
+    if (!turns && untrack(() => touring && view !== "now")) choose("now");
+  });
+
   $effect(() => {
     // Touring: the next view every TOUR_MS while the map is live (a still preview never tours).
-    if (!touring || !live || !expandable) return;
+    if (!touring || !live || !expandable || !turns) return;
     const order = ["now", "ride", "trip"] as const;
     const timer = setInterval(() => choose(order[(order.indexOf(view) + 1) % order.length]), TOUR_MS);
     return () => clearInterval(timer);
