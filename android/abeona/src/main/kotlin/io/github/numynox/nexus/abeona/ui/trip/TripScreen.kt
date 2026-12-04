@@ -627,11 +627,15 @@ private fun TripContent(
     // The train to catch on its way here: its stop on the card, its place on the map.
     val approach = rememberApproach(live?.view?.leg, live?.day, fetchApproach)
     if (twoPane) {
-        Row(Modifier.fillMaxSize()) {
+        // The header over both panes, so the map stands level with the first card.
+        Column(Modifier.fillMaxSize()) {
+        Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) { TripHeader(journey, live = live != null, compact = short) }
+        Row(Modifier.fillMaxWidth().weight(1f)) {
             TripList(detail, live, journey, changes, droppedIdx, dropped, connectionBroken, arrivalDelay, twoPane = true, compact = short, askLocation, onAllowLocation, onDismissLocation, onUseLocation, onAlternatives, afterRide, companion, liveUpdatesOff, onLiveUpdatesSettings, onFollowPlan, onDroppedAlternatives, onTicket, approach, summary, Modifier.weight(1f))
             Box(Modifier.weight(1f).fillMaxHeight().padding(end = 16.dp, bottom = 16.dp)) {
                 if (liveMap && live != null) LiveMap(live.view, fill = true, approach = approach?.run) else TripMap(journey.legs, Modifier.fillMaxSize())
             }
+        }
         }
     } else {
         TripList(detail, live, journey, changes, droppedIdx, dropped, connectionBroken, arrivalDelay, twoPane = false, compact = short, askLocation, onAllowLocation, onDismissLocation, onUseLocation, onAlternatives, afterRide, companion, liveUpdatesOff, onLiveUpdatesSettings, onFollowPlan, onDroppedAlternatives, onTicket, approach, summary, Modifier.fillMaxSize())
@@ -706,7 +710,8 @@ private fun TripList(
         // While the trip is live, everything live is in the one card, the notices as its rows ("Any train",
         // the ride that does not run, "re-planned", "Back to the plan"); above it only what does not change.
         // The journey as followed: a connection taken instead replaces the times of the rides that do not run.
-        item(key = "header") { TripHeader(journey, live = live != null, compact = compact) }
+        // Two panes: the header is over both of them.
+        if (!twoPane) item(key = "header") { TripHeader(journey, live = live != null, compact = compact) }
         if (live != null) {
             item(key = "travel-day") {
                 LiveCard(
