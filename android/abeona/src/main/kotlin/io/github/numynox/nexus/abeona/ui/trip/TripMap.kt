@@ -24,10 +24,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Train
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +73,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -138,7 +146,7 @@ import org.maplibre.android.maps.Style
 import org.maplibre.android.style.sources.GeoJsonSource
 
 /** Full screen: what the camera keeps in view. [Now] follows the moment until the map is panned. */
-private enum class Framing { Now, Ride, Trip }
+private enum class Framing(val label: String) { Now("Now"), Ride("This ride"), Trip("Whole trip") }
 
 /** The small map never comes closer than this, so a station stays in its streets. */
 private const val MAX_ZOOM = 15.0
@@ -379,9 +387,22 @@ fun TripMap(
     val scene = remember(legs, moment, legIndex, now, marker, approach) { tripMap(legs, moment, legIndex, now, marker, approach) }
     val live = moment != MapMoment.Overview && moment != MapMoment.Arrived
     var fullScreen by rememberSaveable { mutableStateOf(false) }
+    // What the camera frames, small and full screen alike. On the travel day the views take turns
+    // (Now, This ride, Whole trip) until one is chosen from the menu or the map is panned.
+    var view by rememberSaveable { mutableStateOf(Framing.Now) }
+    var touring by rememberSaveable { mutableStateOf(true) }
+    val tours = live && expandable && touring
+    LaunchedEffect(tours) {
+        if (!tours) return@LaunchedEffect
+        while (true) {
+            delay(TOUR_MILLIS)
+            view = Framing.entries[(view.ordinal + 1) % Framing.entries.size]
+        }
+    }
+    val shown = if (live && expandable) view else Framing.Now
     val shape = RoundedCornerShape(24.dp)
     Box(modifier.clip(shape)) {
-        RouteMap(scene, context, Modifier.fillMaxSize(), interactive = false, full = false, view = Framing.Now, following = true, live = live)
+        RouteMap(scene, context, Modifier.fillMaxSize(), interactive = false, full = false, view = shown, following = true, live = live)
         if (expandable) {
             // Over the map view, which would otherwise take the touch itself.
             Box(
@@ -402,24 +423,27 @@ fun TripMap(
                     Icon(Icons.Rounded.OpenInFull, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
             }
+            // On the travel day: what the small map frames, and the menu to choose or cycle.
+            if (live) {
+                ViewMenu(
+                    view, touring, following = true,
+                    onView = {
+                        view = it
+                        touring = false
+                    },
+                    onCycle = { touring = true },
+                    modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
+                )
+            }
         }
     }
     if (fullScreen) {
-        var view by rememberSaveable { mutableStateOf(Framing.Now) }
         var following by rememberSaveable { mutableStateOf(true) }
-        // The views take turns, Now, This ride, Whole trip, until a hand takes over.
-        var touring by rememberSaveable { mutableStateOf(false) }
         var selected by remember { mutableStateOf<MapStop?>(null) }
         // Where the controls are, so the camera keeps the route clear of them.
         var controls by remember { mutableStateOf<Rect?>(null) }
-        LaunchedEffect(touring, live) {
-            if (!touring || !live) return@LaunchedEffect
-            while (true) {
-                delay(TOUR_MILLIS)
-                view = Framing.entries[(view.ordinal + 1) % Framing.entries.size]
-                following = true
-            }
-        }
+        // A new view while touring frames afresh.
+        LaunchedEffect(view) { if (touring) following = true }
         Dialog(
             onDismissRequest = { fullScreen = false },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -444,16 +468,20 @@ fun TripMap(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    ViewChoice(view, live) {
-                        view = it
-                        following = true
-                        touring = false
-                    }
-                    if (live) CycleButton(touring) {
-                        touring = !touring
-                        following = true
-                    }
-                    if (!following) {
+                    if (live) {
+                        ViewMenu(
+                            view, touring, following,
+                            onView = {
+                                view = it
+                                following = true
+                                touring = false
+                            },
+                            onCycle = {
+                                touring = true
+                                following = true
+                            },
+                        )
+                    } else if (!following) {
                         Surface(
                             onClick = { following = true },
                             shape = CircleShape,
@@ -461,7 +489,7 @@ fun TripMap(
                         ) {
                             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text(if (view == Framing.Now && live) "Back to now" else "Recentre", style = AbeonaType.meta)
+                                Text("Recentre", style = AbeonaType.meta)
                             }
                         }
                     }
@@ -477,44 +505,77 @@ fun TripMap(
 /** How long each view stands while the views take turns. */
 private const val TOUR_MILLIS = 8_000L
 
-/** "Cycle views": Now, This ride and Whole trip take turns, [on] filled in burgundy. */
+/**
+ * The one control over the map: a chip naming what the camera frames (with
+ * the cycle icon while the views take turns, the locate icon once panned)
+ * that opens a menu: "Cycle views", then Now, This ride and Whole trip.
+ * Choosing a view stops the cycle and frames it again.
+ */
 @Composable
-private fun CycleButton(on: Boolean, onToggle: () -> Unit) {
-    Surface(
-        onClick = onToggle,
-        shape = CircleShape,
-        color = if (on) burgundy.container else MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = if (on) burgundy.content else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.semantics { stateDescription = if (on) "On" else "Off" },
-    ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(Icons.Rounded.Repeat, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("Cycle views", style = AbeonaType.meta.copy(fontWeight = FontWeight.SemiBold))
-        }
-    }
-}
-
-/** "Now", "This ride", "Whole trip": what the full-screen camera frames. Off the travel day only the whole trip. */
-@Composable
-private fun ViewChoice(view: Framing, live: Boolean, onChoose: (Framing) -> Unit) {
-    val options = if (live) listOf(Framing.Now to "Now", Framing.Ride to "This ride", Framing.Trip to "Whole trip") else listOf(Framing.Trip to "Whole trip")
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            options.forEach { (option, label) ->
-                val on = option == view || (!live && view == Framing.Now)
-                Surface(
-                    onClick = { onChoose(option) },
-                    shape = CircleShape,
-                    color = if (on) burgundy.container else Color.Transparent,
-                    contentColor = if (on) burgundy.content else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.semantics { contentDescription = if (on) "$label, shown" else label },
-                ) {
-                    Text(label, style = AbeonaType.meta.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+private fun ViewMenu(view: Framing, touring: Boolean, following: Boolean, onView: (Framing) -> Unit, onCycle: () -> Unit, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Surface(
+            onClick = { open = true },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = 2.dp,
+            modifier = Modifier.semantics {
+                contentDescription = "Map view: ${view.label}"
+                stateDescription = when {
+                    !following -> "Moved by hand"
+                    touring -> "Cycling through the views"
+                    else -> "Fixed"
                 }
+            },
+        ) {
+            Row(Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(
+                    when {
+                        !following -> Icons.Rounded.MyLocation
+                        touring -> Icons.Rounded.Repeat
+                        else -> view.icon
+                    },
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = if (touring && following) burgundy.container else LocalContentColor.current,
+                )
+                Text(view.label, style = AbeonaType.meta.copy(fontWeight = FontWeight.SemiBold))
+                Icon(Icons.Rounded.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(16.dp)) {
+            DropdownMenuItem(
+                text = { Text("Cycle views") },
+                leadingIcon = { Icon(Icons.Rounded.Repeat, contentDescription = null) },
+                trailingIcon = { if (touring) Icon(Icons.Rounded.Check, contentDescription = "On") },
+                onClick = {
+                    open = false
+                    onCycle()
+                },
+            )
+            HorizontalDivider()
+            Framing.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label) },
+                    leadingIcon = { Icon(option.icon, contentDescription = null) },
+                    trailingIcon = { if (!touring && option == view) Icon(Icons.Rounded.Check, contentDescription = "Shown") },
+                    onClick = {
+                        open = false
+                        onView(option)
+                    },
+                )
             }
         }
     }
 }
+
+private val Framing.icon: ImageVector
+    get() = when (this) {
+        Framing.Now -> Icons.Rounded.MyLocation
+        Framing.Ride -> Icons.Rounded.Train
+        Framing.Trip -> Icons.Rounded.Route
+    }
 
 /** A tapped stop in the row grid: the time there, its name and how far ahead, the platform. */
 @Composable
@@ -540,9 +601,10 @@ private fun StopSheet(stop: MapStop, onClose: () -> Unit, modifier: Modifier = M
     }
 }
 
-/** The camera's points: the small map's frame, or full screen [view]'s close-up, ride or whole trip. */
+/** The camera's points: [view]'s moment (the small map's frame, full screen close up), ride or whole trip; off the travel day the whole trip. */
 private fun cameraPoints(scene: MapScene, view: Framing, full: Boolean, live: Boolean): List<MapPoint> = when {
-    !full -> if (live) scene.frame else scene.whole
+    !live -> scene.whole
+    !full && view == Framing.Now -> scene.frame
     view == Framing.Now -> if (live) scene.close else scene.whole
     view == Framing.Ride -> scene.ride
     else -> scene.whole
@@ -740,7 +802,8 @@ private fun labelGap(stop: MapStop): Int = if (stop.highlight != null) 9 else if
  * margins() in TripMap.svelte).
  */
 private fun mapMargins(density: Density, full: Boolean, width: Int, height: Int, controls: Rect?, navigation: Int): IntArray = with(density) {
-    if (!full) return intArrayOf(32.dp.roundToPx(), 44.dp.roundToPx(), 32.dp.roundToPx(), 40.dp.roundToPx())
+    // Under the view chip (12 + 32) with room for a name above the top stop.
+    if (!full) return intArrayOf(32.dp.roundToPx(), 60.dp.roundToPx(), 32.dp.roundToPx(), 40.dp.roundToPx())
     val below = controls?.bottom?.toInt() ?: 140.dp.roundToPx()
     val beside = controls?.let { width - it.left.toInt() } ?: 300.dp.roundToPx()
     if (width > height) {

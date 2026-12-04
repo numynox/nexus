@@ -298,12 +298,14 @@ class TripViewModel(
         auto?.cancel()
         probe?.cancel()
         if (!visible) return
-        // The train's Wi-Fi, every half minute while the trip is live: cheap,
-        // and nothing at all off a train's network.
+        // The train's Wi-Fi, every 15 s while the trip is live: cheap, and nothing at all off a
+        // train's network. While the live companion runs it asks the portal itself, at the same
+        // pace, and the screen reads its answer: one asker, so a busy train network is asked half as often.
         probe = viewModelScope.launch {
             while (isActive) {
                 val trip = _detail.value.valueOrNull?.trip
-                if (trip != null && isLiveDay(trip, Instant.now())) {
+                val companion = io.github.numynox.nexus.abeona.live.LiveCompanion.running.value != null
+                if (trip != null && !companion && isLiveDay(trip, Instant.now())) {
                     LiveSignals.setOnboard(runCatching { container.onboard.status() }.getOrNull())
                 }
                 delay(PROBE_EVERY)

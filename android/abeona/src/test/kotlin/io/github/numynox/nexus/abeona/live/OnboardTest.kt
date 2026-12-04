@@ -50,6 +50,39 @@ class OnboardTest {
     }
 
     @Test
+    fun theTrainsetIsReadFromTheStatus() {
+        assertEquals("ICE1166", parseIcePortal(iceStatus, null, at)!!.vehicle)
+    }
+
+    @Test
+    fun aLostTripAnswerKeepsTheTrainNumber() {
+        val (first, known) = withKnownTrain(parseIcePortal(iceStatus, iceTrip, at), null)
+        assertEquals("ICE 25", first!!.trainLabel)
+        // The next poll's trip answer timed out: the status alone still names ICE 25.
+        val (second, stillKnown) = withKnownTrain(parseIcePortal(iceStatus, null, at.plusSeconds(15)), known)
+        assertEquals("ICE 25", second!!.trainLabel)
+        assertEquals(known, stillKnown)
+    }
+
+    @Test
+    fun anotherTrainsetOrAnOldNumberIsNotKept() {
+        val (_, known) = withKnownTrain(parseIcePortal(iceStatus, iceTrip, at), null)
+        val otherSet = parseIcePortal(iceStatus.replace("ICE1166", "ICE9018"), null, at.plusSeconds(60))
+        assertNull(withKnownTrain(otherSet, known).first!!.trainNumber)
+        val late = parseIcePortal(iceStatus, null, at.plus(KNOWN_TRAIN_FOR).plusSeconds(1))
+        assertNull(withKnownTrain(late, known).first!!.trainNumber)
+        assertNull(withKnownTrain(late, known).second)
+    }
+
+    @Test
+    fun offTheWifiTheNumberWaits() {
+        val (_, known) = withKnownTrain(parseIcePortal(iceStatus, iceTrip, at), null)
+        val (status, kept) = withKnownTrain(null, known)
+        assertNull(status)
+        assertEquals(known, kept)
+    }
+
+    @Test
     fun aCaptivePortalOrAnythingElseIsNotOnBoard() {
         assertNull(parseIcePortal("<html>Login</html>", null, at))
         assertNull(parseIcePortal("{\"error\":\"nope\"}", null, at))

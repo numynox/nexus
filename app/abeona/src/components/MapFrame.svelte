@@ -24,13 +24,15 @@
     fit: () => void;
     /** Full screen or not; bind to know (the trip map names every stop full screen). */
     full?: boolean;
-    /** Over the full-screen map: the trip map's view buttons and stop sheet. */
+    /** Over the full-screen map: the trip map's view menu and stop sheet. */
     controls?: Snippet;
+    /** Over the small map, above the button that opens it: the trip map's view menu. */
+    preview?: Snippet;
     /** False: a still picture that never opens full screen (the alternatives sheet's preview). */
     expandable?: boolean;
   }
 
-  let { class: frameClass = "", label, onready, fit, full = $bindable(false), controls, expandable = true }: Props = $props();
+  let { class: frameClass = "", label, onready, fit, full = $bindable(false), controls, preview, expandable = true }: Props = $props();
 
   let container: HTMLDivElement | undefined = $state();
   let map: import("leaflet").Map | null = null;
@@ -148,6 +150,7 @@
         <Maximize2 class="h-4 w-4" />
       </span>
     </button>
+    {@render preview?.()}
   {/if}
 </div>
 

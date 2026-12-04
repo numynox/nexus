@@ -54,6 +54,8 @@ fun evidence(
             val k = matchOnboardLeg(legs, freshOnboard)
             val train = freshOnboard.trainLabel ?: "a train"
             when {
+                // Without a number there is nothing to match: not a different train, just not said.
+                freshOnboard.trainNumber == null -> Evidence(EvidenceKind.Wifi, EvidenceState.Silent, "Train Wi-Fi", "${freshOnboard.portal} is on, but did not say which train")
                 k == null -> Evidence(EvidenceKind.Wifi, EvidenceState.Silent, "Train Wi-Fi", "${freshOnboard.portal} names $train, not one of your rides")
                 day.source == TravelDaySource.Onboard -> Evidence(EvidenceKind.Wifi, EvidenceState.Decides, "Train Wi-Fi", "${freshOnboard.portal} names the ${legs[k].label}: you are on it")
                 else -> Evidence(EvidenceKind.Wifi, EvidenceState.Agrees, "Train Wi-Fi", "${freshOnboard.portal} names the ${legs[k].label}")
