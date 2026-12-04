@@ -64,6 +64,17 @@ jobs:
           # Only main writes the cache; pull requests read it.
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
+      - name: Cache Robolectric's Android runtime
+        # Robolectric fetches its Android runtime (android-all-instrumented,
+        # ~190 MB a level) at test time into ~/.m2, outside the Gradle cache:
+        # without this every run downloads it again, and a refused download
+        # fails the build (.agents/brain/issues/maven-central-rate-limit.md).
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/*/src/test/resources/robolectric.properties', 'android/core/*/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-${{ runner.os }}-
+
       - name: Decode signing key
         id: signing
         env:

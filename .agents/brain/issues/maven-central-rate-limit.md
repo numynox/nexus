@@ -45,5 +45,8 @@ What did not work, and why:
   a folder, it is not a cache location (`LocalDependencyResolver` fails).
 
 ## Resolution
-CI (`android-app.yml`) runs Gradle with the same init script since
-2026-12-04. Sessions still pass it by hand.
+Since 2026-12-04 CI (`android-app.yml`) runs Gradle with the same init
+script, and caches Robolectric's runtime (`~/.m2/repository/org/robolectric`,
+keyed on the Robolectric version and the apps' SDK levels), so a run only
+downloads it when one of those changes. Sessions still pass the script by
+hand.
