@@ -532,7 +532,7 @@
       {/if}
     {:else}
       <!-- Before the travel day: when it leaves and arrives, and how the trip is made up. -->
-      <header class="space-y-2 px-1">
+      <header class="trip-head space-y-2 px-1">
         <p class="flex flex-wrap items-center gap-x-2">
           <ShiftedTime planned={s.departure.planned} current={s.departure.current} cancelled={s.cancelled} class="t-time text-ink" />
           <span class="t-time text-muted" aria-label="to">→</span>
@@ -693,6 +693,22 @@
     }
     .map :global(.trip-map) {
       height: 100%;
+    }
+  }
+  /* A phone on its side: the times and the facts on one line, smaller, so the timeline starts high. */
+  @media (orientation: landscape) and (max-height: 480px) {
+    .trip-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 1rem;
+    }
+    .trip-head > :global(*) {
+      margin-top: 0 !important;
+    }
+    .trip-head :global(.t-time) {
+      font-size: 1.375rem;
+      line-height: 1.75rem;
     }
   }
   @media (min-width: 64rem) {

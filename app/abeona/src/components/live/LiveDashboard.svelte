@@ -10,8 +10,9 @@
    * The scene is the card's header: its bar under the track is the whole
    * journey, moving by the frame clock. A ride's stops between its ends are
    * there on request: "5 stops" under the band, the next train and the later
-   * ones opens them on its line, where on board the line fills up to a
-   * marker at the train, by the same clock.
+   * ones opens them on its line. On board the ride's line fills up to a
+   * marker at the train, by the same clock: from stop to stop while they are
+   * open, straight by the time while they are folded.
    * How Abeona knows sits behind the footer's source button. The map with
    * the traveller on it is the trip page's (TripPanel), so that it can stand
    * beside the card in tray-table mode.
@@ -341,8 +342,8 @@
   // ------------------------------------------------------------ the train on the band's rail
 
   let journeyList: HTMLDivElement | undefined = $state();
-  /** On board with the ride's stops open, the line fills up to a marker where the train is. */
-  const railShown = $derived(!summary && onBoard && !focusBroken && focusIdx !== null && stopsOpen.has(focusIdx));
+  /** On board the line fills up to a marker where the train is: among the ride's stops when they are open, else straight by the time. */
+  const railShown = $derived(!summary && onBoard && !focusBroken && focusIdx !== null);
   /** Where the ride's stops sit on the line, in px within the list: its start, each stop between (by index), its end. */
   let railAt = $state<{ x: number; start: number; end: number; stops: (number | null)[] } | null>(null);
 
@@ -399,10 +400,18 @@
   /** The marker and the filled line, on every frame of the shared clock: only these two read it. */
   const railTrain = $derived.by(() => {
     if (!railShown || !railAt || !progress || !leg) return null;
+    const at = railAt;
+    if (focusIdx === null || !stopsOpen.has(focusIdx)) {
+      // Folded: from the ride's start to its end by the time, as a progress bar.
+      const stops = progress.stops;
+      const a = stops[0].departure;
+      const b = stops[stops.length - 1].arrival;
+      const share = Math.max(0, Math.min(1, (frameClock.now - a) / Math.max(b - a, 1)));
+      return { x: at.x, top: at.start, y: at.start + (at.end - at.start) * share };
+    }
     const ks = served(leg);
     const last = progress.stops.length - 1;
     if (ks.length !== last - 1) return null;
-    const at = railAt;
     const y = (i: number) => (i === 0 ? at.start : i === last ? at.end : at.stops[ks[i - 1]]);
     const p = among(progress.stops, frameClock.now);
     const a = y(p.from);
@@ -612,8 +621,8 @@
       return out;
     }
     if (!leg || focusIdx === null || !active) return out;
-    // On board with the ride's stops open, its line is faded: the marker's fill draws the part behind the train over it.
-    const ride = onBoard && !focusBroken && !summary && stopsOpen.has(focusIdx) ? "ahead" : rideSeg;
+    // On board its line is faded: the marker's fill draws the part behind the train over it.
+    const ride = onBoard && !focusBroken && !summary ? "ahead" : rideSeg;
     /** A change to or from a train that does not run says nothing: the broken row does. */
     const changeTo = (i: number) => {
       const t = changeInto(i);
