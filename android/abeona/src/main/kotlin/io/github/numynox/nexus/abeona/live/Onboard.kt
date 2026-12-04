@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import io.github.numynox.nexus.abeona.data.Leg
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -51,6 +52,8 @@ data class OnboardStatus(
     val delayReason: String? = null,
     /** The side the doors open on, by station name as the portal names it. ÖBB Railnet only. */
     val exitSides: Map<String, ExitSide> = emptyMap(),
+    /** The trainset ("ICE1166"), which does not change while one rides it. ICE Portal only. */
+    val vehicle: String? = null,
 ) {
     val trainLabel: String? get() = listOfNotNull(trainType, trainNumber).joinToString(" ").ifEmpty { null }
 }
@@ -133,7 +136,34 @@ fun parseIcePortal(statusJson: String, tripJson: String?, at: Instant): OnboardS
         nextTrack = next?.get("track").obj()?.let { it["actual"].str() ?: it["scheduled"].str() },
         at = at,
         delayReason = reason,
+        vehicle = status["tzn"].str(),
     )
+}
+
+/** The last train a portal named with its number, so one lost answer does not lose it. */
+data class KnownTrain(val portal: String, val vehicle: String?, val type: String?, val number: String, val at: Instant)
+
+/** How long a train number the portal gave stands in for one it did not. */
+val KNOWN_TRAIN_FOR: Duration = Duration.ofMinutes(30)
+
+/**
+ * [status] with the train number filled in from [known] when the portal left
+ * it out (its trip answer is the slow one and can time out on a busy train),
+ * and what to remember next. Only for the same portal and trainset (or type,
+ * where the portal names no trainset), and for [KNOWN_TRAIN_FOR].
+ */
+fun withKnownTrain(status: OnboardStatus?, known: KnownTrain?): Pair<OnboardStatus?, KnownTrain?> {
+    if (status == null) return null to known
+    status.trainNumber?.let { number ->
+        return status to KnownTrain(status.portal, status.vehicle, status.trainType, number, status.at)
+    }
+    val k = known ?: return status to null
+    val sameTrain = k.portal == status.portal &&
+        (k.vehicle == null || status.vehicle == null || k.vehicle == status.vehicle) &&
+        (k.type == null || status.trainType == null || k.type.equals(status.trainType, ignoreCase = true))
+    val recent = !status.at.isBefore(k.at) && Duration.between(k.at, status.at) <= KNOWN_TRAIN_FOR
+    if (!sameTrain || !recent) return status to null
+    return status.copy(trainNumber = k.number, trainType = status.trainType ?: k.type) to k
 }
 
 /** A Railnet name: a plain string or {"de": …, "en": …}. */
@@ -209,12 +239,20 @@ class OnboardWifi(private val context: Context) : OnboardSource {
     override suspend fun status(): OnboardStatus? = withContext(Dispatchers.IO) {
         val network = wifi() ?: return@withContext null
         val now = Instant.now()
-        runCatching {
-            get(network, ICE_STATUS)?.let { status -> parseIcePortal(status, get(network, ICE_TRIP), now) }
+        val read = runCatching {
+            get(network, ICE_STATUS)?.let { status -> parseIcePortal(status, get(network, ICE_TRIP, TRIP_TIMEOUT_MS), now) }
         }.getOrNull() ?: runCatching {
             get(network, RAILNET_COMBINED)?.let { combined -> parseRailnet(combined, get(network, RAILNET_SPEED), now) }
         }.getOrNull()
+        synchronized(this@OnboardWifi) {
+            val (status, next) = withKnownTrain(read, known)
+            known = next
+            status
+        }
     }
+
+    /** The train last named with its number (withKnownTrain); shared by everything that asks. */
+    private var known: KnownTrain? = null
 
     private fun wifi(): Network? {
         val manager = context.getSystemService(ConnectivityManager::class.java) ?: return null
@@ -222,11 +260,11 @@ class OnboardWifi(private val context: Context) : OnboardSource {
         return manager.allNetworks.firstOrNull { manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
     }
 
-    private fun get(network: Network, url: String): String? {
+    private fun get(network: Network, url: String, timeout: Int = TIMEOUT_MS): String? {
         val connection = network.openConnection(URL(url)) as HttpURLConnection
         return try {
             connection.connectTimeout = TIMEOUT_MS
-            connection.readTimeout = TIMEOUT_MS
+            connection.readTimeout = timeout
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("Accept", "application/json")
             if (connection.responseCode != 200) return null
@@ -240,6 +278,8 @@ class OnboardWifi(private val context: Context) : OnboardSource {
 
     companion object {
         private const val TIMEOUT_MS = 2_500
+        /** The trip answer carries every stop and comes slowly on a busy train: it gets longer. */
+        private const val TRIP_TIMEOUT_MS = 6_000
         private const val MAX_CHARS = 512 * 1024
         const val ICE_STATUS = "https://iceportal.de/api1/rs/status"
         const val ICE_TRIP = "https://iceportal.de/api1/rs/tripInfo/trip"
