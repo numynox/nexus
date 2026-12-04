@@ -3,6 +3,8 @@ package io.github.numynox.nexus.abeona.live
 import io.github.numynox.nexus.abeona.data.Leg
 import io.github.numynox.nexus.abeona.data.LegMode
 import io.github.numynox.nexus.abeona.data.StopTime
+import io.github.numynox.nexus.abeona.data.Stopover
+import io.github.numynox.nexus.abeona.data.Trip
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -61,6 +63,75 @@ class OnboardTest {
         assertEquals("ICE 683", status.trainLabel)
         assertEquals("ICE9025", status.vehicle)
         assertEquals("ICE 4", status.model)
+    }
+
+    @Test
+    fun readsTheNewerPortalsTrip() {
+        // Seen on ICE 683, 2026-12-04: api1/rs/trip, flat, the next stop by index (shortened to three stops).
+        val status = """{"latitude":49.6,"longitude":10.6,"series":"412","speed":180.7,"trainType":"ICE","tzn":"ICE9025","vzn":683}"""
+        val trip = """
+            {"displayValue":"ICE 683","vzn":"683","actualFirstStop":0,"actualLastStop":2,"actualNextStop":2,"progress":86,"stops":[
+             {"eventType":"DEPARTURE","stationName":"Hamburg Dammtor","stationEvaNumber":"8002548","scheduledTime":"2026-12-04T15:53:00Z","actualTime":"2026-12-04T15:53:00Z","scheduledPlatform":"4","actualPlatform":"4","cancelled":false,"additional":false,"passengerChangeAllowed":true,"notifications":[]},
+             {"eventType":"ARRIVAL","stationName":"Würzburg Hbf","stationEvaNumber":"8000260","scheduledTime":"2026-12-04T19:28:00Z","actualTime":"2026-12-04T19:25:16Z","scheduledPlatform":"4","actualPlatform":"4","cancelled":false,"additional":false,"passengerChangeAllowed":true,"notifications":[]},
+             {"eventType":"ARRIVAL","stationName":"Nürnberg Hbf","stationEvaNumber":"8000284","scheduledTime":"2026-12-04T20:25:00Z","actualTime":"2026-12-04T20:27:00Z","scheduledPlatform":"9","actualPlatform":"10","cancelled":false,"additional":false,"passengerChangeAllowed":true,"notifications":[]}
+            ]}
+        """.trimIndent()
+        val read = parseIcePortal(status, trip, at)!!
+        assertEquals("ICE 683", read.trainLabel)
+        assertEquals("Nürnberg Hbf", read.nextStop)
+        assertEquals(Instant.parse("2026-12-04T20:27:00Z"), read.nextStopAt)
+        assertEquals("10", read.nextTrack)
+        assertEquals("ICE 4", read.model)
+        assertEquals(180.7, read.speedKmh!!, 0.01)
+    }
+
+    private val newerTrip = """
+        {"displayValue":"ICE 683","vzn":"683","actualNextStop":1,"stops":[
+         {"eventType":"ARRIVAL","stationName":"Würzburg Hbf","stationEvaNumber":"8000260","scheduledTime":"2026-12-04T19:28:00Z","actualTime":"2026-12-04T19:25:16Z","scheduledPlatform":"4","actualPlatform":"4","cancelled":false},
+         {"eventType":"ARRIVAL","stationName":"Nürnberg Hbf","stationEvaNumber":"8000284","scheduledTime":"2026-12-04T20:25:00Z","actualTime":"2026-12-04T20:31:00Z","scheduledPlatform":"9","actualPlatform":"10","cancelled":false}
+        ]}
+    """.trimIndent()
+    private val newerStatus = """{"gpsStatus":"VALID","latitude":49.6,"longitude":10.6,"speed":180.7,"trainType":"ICE","tzn":"ICE9025","vzn":683}"""
+
+    private fun ice683(refreshedAt: String?) = Trip(
+        id = "t", householdId = "h", originName = "Hamburg Hbf", destinationName = "Nürnberg Hbf",
+        plannedDeparture = "2026-12-04T16:02:00Z", plannedArrival = "2026-12-04T20:25:00Z", refreshedAt = refreshedAt,
+        legs = listOf(
+            Leg(
+                mode = LegMode.Train, lineName = "ICE 683", product = "ICE",
+                from = StopTime(name = "Hamburg Hbf", planned = "2026-12-04T16:02:00Z"),
+                to = StopTime(id = "8000284", name = "Nürnberg Hbf", planned = "2026-12-04T20:25:00Z", current = "2026-12-04T20:25:00Z", platform = "9"),
+                stopovers = listOf(Stopover(id = "8000260", name = "Würzburg Hbf", plannedArrival = "2026-12-04T19:28:00Z", plannedDeparture = "2026-12-04T19:30:00Z")),
+            ),
+        ),
+    )
+
+    @Test
+    fun theTrainsTimesStandInWhileTheTimetablesAreStale() {
+        val read = parseIcePortal(newerStatus, newerTrip, Instant.parse("2026-12-04T19:40:00Z"))!!
+        val stale = withTrainTimes(ice683("2026-12-04T19:30:00Z"), read).legs[0]
+        assertEquals("2026-12-04T20:31:00Z", stale.to.current)
+        assertEquals("10", stale.to.platform)
+        // One time a stop: the departure keeps its planned two minutes behind the arrival.
+        assertEquals("2026-12-04T19:27:16Z", stale.stopovers[0].departure)
+        val fresh = ice683("2026-12-04T19:38:00Z")
+        assertEquals(fresh, withTrainTimes(fresh, read))
+    }
+
+    @Test
+    fun aStopTheTrainCancelsIsCancelledEvenWithFreshTimes() {
+        val cancelled = newerTrip.replace(""""actualPlatform":"10","cancelled":false""", """"actualPlatform":"10","cancelled":true""")
+        val read = parseIcePortal(newerStatus, cancelled, Instant.parse("2026-12-04T19:40:00Z"))!!
+        val leg = withTrainTimes(ice683("2026-12-04T19:38:00Z"), read).legs[0]
+        assertEquals(true, leg.to.cancelled)
+        assertEquals("2026-12-04T20:25:00Z", leg.to.current)
+    }
+
+    @Test
+    fun anInvalidFixIsNoPosition() {
+        val read = parseIcePortal(newerStatus.replace("VALID", "INVALID"), newerTrip, at)!!
+        assertNull(read.lat)
+        assertEquals(180.7, read.speedKmh!!, 0.01)
     }
 
     @Test

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Leg, Stopover } from "./transit.ts";
-import { type ApproachRun, type MapMoment, tripMap } from "./tripmap.ts";
+import { type ApproachRun, type MapMoment, tripMap, viewsTakeTurns } from "./tripmap.ts";
 
 type Raw = Record<string, unknown>;
 
@@ -27,7 +27,12 @@ interface Case {
   };
 }
 
-const fixtures: { legs: Raw[]; approach: Raw; cases: Case[] } = JSON.parse(
+const fixtures: {
+  legs: Raw[];
+  approach: Raw;
+  cases: Case[];
+  turns: { name: string; moment: MapMoment; legIndex: number | null; now: string; expect: boolean }[];
+} = JSON.parse(
   readFileSync(new URL("./tripmap.fixtures.json", import.meta.url), "utf8"),
 );
 
@@ -122,5 +127,11 @@ for (const c of fixtures.cases) {
       near(p[0], close[i][0], `close-up ${i} lon`);
       near(p[1], close[i][1], `close-up ${i} lat`);
     });
+  });
+}
+
+for (const t of fixtures.turns) {
+  test(t.name, () => {
+    assert.equal(viewsTakeTurns(t.moment, fixtures.legs.map(leg), t.legIndex, Date.parse(t.now)), t.expect);
   });
 }

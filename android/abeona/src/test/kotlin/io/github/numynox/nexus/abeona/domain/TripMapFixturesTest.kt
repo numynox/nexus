@@ -75,7 +75,16 @@ class TripMapFixturesTest {
     )
 
     @Serializable
-    private data class Fixtures(val legs: List<FixtureLeg>, val approach: ApproachRun, val cases: List<Case>)
+    private data class Fixtures(val legs: List<FixtureLeg>, val approach: ApproachRun, val cases: List<Case>, val turns: List<Turns>)
+
+    @Serializable
+    private data class Turns(val name: String, val moment: String, val legIndex: Int?, val now: String, val expect: Boolean)
+
+    @Test
+    fun theViewsTakeTurnsOnlyFarFromAChange() = fixtures.turns.forEach { t ->
+        val legs = fixtures.legs.map { it.toLeg() }
+        assertEquals(t.name, t.expect, viewsTakeTurns(MapMoment.valueOf(camel(t.moment)), legs, t.legIndex, Instant.parse(t.now)))
+    }
 
     private val fixtures: Fixtures = FixtureJson.decodeFromString(
         checkNotNull(javaClass.getResource("/tripmap.fixtures.json")) { "tripmap.fixtures.json is not on the test classpath" }.readText(),

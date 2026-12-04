@@ -473,7 +473,8 @@ class LiveCompanionService : Service() {
                 val onboard = runCatching { container.onboard.status() }.getOrNull()
                 LiveSignals.setOnboard(onboard)
                 // The trains actually taken: a connection from the alternatives replaces the plan's.
-                val journey = trip.followed
+                // The train's own times stand in while the timetable's are stale (withTrainTimes).
+                val journey = trip.followed.let { withTrainTimes(it, LiveSignals.onboardFor(it, now)) }
                 val signals = LiveSignals.forTrip(journey, now)
                 val portal = LiveSignals.onboardFor(journey, now)
                 missedAlert(journey, now, settings.stationMinutes, signals, settings.alerts)?.takeIf { posted.add(it.key) }?.let { post(tripId, it) }
