@@ -448,14 +448,14 @@ internal fun trackPosition(times: List<Pair<Instant, Instant>>, now: Instant): D
 }
 
 /**
- * The ride on board along the line while its stops are unfolded: the rows
- * its stops stand on ([keys]: where it was boarded, each stop it serves,
- * where to get off) with when the train is at each ([times]), so the line
+ * The ride on board along the line: the rows its stops stand on ([keys]:
+ * where it was boarded, each stop it serves while they are unfolded, where
+ * to get off) with when the train is at each ([times]), so the line
  * can show how far it is, in full down to the train and faded after.
  */
 private class RideTrack(val keys: List<String>, val times: List<Pair<Instant, Instant>>, val now: Instant)
 
-/** The rows of the journey line, and the ride on board along them when its stops are unfolded. */
+/** The rows of the journey line, and the ride on board along them. */
 private class JourneyLines(val rows: List<LineRow>, val track: RideTrack?)
 
 /**
@@ -647,7 +647,7 @@ fun LiveCard(
  * The rows on one continuous line: each row's rail starts where the one
  * before ended. The rows of a group are one sentence to a screen reader.
  *
- * With a [track] (the ride on board, its stops unfolded) the line shows how
+ * With a [track] (the ride on board) the line shows how
  * far the train is: in full from where it was boarded down to the train,
  * faded after it ([RailLine.Ahead], the rows' own), and the train as a
  * small brand disc on the line, between the stop it left and the next one,
@@ -773,7 +773,7 @@ private fun journeyRows(
     fun changeAfter(k: Int) = changes.firstOrNull { it.arriving == k }
 
     val rows = mutableListOf<LineRow>()
-    // The ride on board along the line, once its stops are unfolded.
+    // The ride on board along the line.
     var track: RideTrack? = null
     var dim = false
     var alternativesShown = false
@@ -939,10 +939,10 @@ private fun journeyRows(
         add("done", RailDot.Done, above = RailLine.None, below = RailLine.Done) { rail -> DoneRow(done.map(legs::get), trip.followsReplacement, rail) }
     }
 
-    // The band's ride's stops: folded in its caption, unfolded on its line under it. On board,
-    // unfolded, the line shows how far the train is: in full down to it, faded after.
+    // The band's ride's stops: folded in its caption, unfolded on its line under it. On board the
+    // line shows how far the train is, folded or not: in full down to it, faded after.
     val folds = !compact && !brokenHere && ride.stopovers.isNotEmpty()
-    val tracked = folds && onBoard && index in openStops
+    val tracked = !compact && !brokenHere && onBoard
     val rideLine = if (tracked) RailLine.Ahead else RailLine.Brand
 
     // The step to do before the band's ride, or the one that broke in its place.
@@ -1021,10 +1021,15 @@ private fun journeyRows(
     if (!brokenHere) stopovers("band", index, onBoard = onBoard, toggle = false, dimmed = false)
     if (tracked) {
         // The train along them: from where it was boarded, by each stop it serves, to where to get off.
+        // Folded, straight from the one to the other by the time, as a progress bar.
         val from = ride.from.expectedAt
         val to = ride.to.expectedAt
         if (from != null && to != null) {
-            val served = ride.stopovers.indices.mapNotNull { i -> stopTimes(ride.stopovers[i])?.let { "band-stop-$i" to it } }
+            val served = if (folds && index in openStops) {
+                ride.stopovers.indices.mapNotNull { i -> stopTimes(ride.stopovers[i])?.let { "band-stop-$i" to it } }
+            } else {
+                emptyList()
+            }
             track = RideTrack(
                 listOf("boarded") + served.map { it.first } + "get-off",
                 listOf(from to from) + served.map { it.second } + (to to to),
