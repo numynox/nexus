@@ -61,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -287,9 +288,12 @@ fun TripScreen(app: AppViewModel, tripId: String, navigator: Navigator) {
     } == true
     var menu by remember { mutableStateOf(false) }
 
+    // A phone on its side has little height: the bar takes less of it.
+    val short = !currentWindowAdaptiveInfo().windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
     Scaffold(
         topBar = {
             TopAppBar(
+                expandedHeight = if (short) 48.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
                 // The route once, here; the trip's own title, when it has one, heads the page.
                 title = { ready?.let { Text("${it.originName} → ${it.destinationName}", style = AbeonaType.body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis) } },
                 navigationIcon = { IconButton(onClick = navigator.back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") } },
@@ -617,18 +621,20 @@ private fun TripContent(
     // Tray-table mode: on a wide window (a phone on its side, a tablet) the map takes the right half,
     // the whole height, and stays put while the rest scrolls on the left.
     val twoPane = currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    // A phone on its side: the header in two short lines, so the card starts high.
+    val short = !currentWindowAdaptiveInfo().windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
     val liveMap = live != null && live.day.kind != TravelDayKind.Arrived
     // The train to catch on its way here: its stop on the card, its place on the map.
     val approach = rememberApproach(live?.view?.leg, live?.day, fetchApproach)
     if (twoPane) {
         Row(Modifier.fillMaxSize()) {
-            TripList(detail, live, journey, changes, droppedIdx, dropped, connectionBroken, arrivalDelay, twoPane = true, askLocation, onAllowLocation, onDismissLocation, onUseLocation, onAlternatives, afterRide, companion, liveUpdatesOff, onLiveUpdatesSettings, onFollowPlan, onDroppedAlternatives, onTicket, approach, summary, Modifier.weight(1f))
+            TripList(detail, live, journey, changes, droppedIdx, dropped, connectionBroken, arrivalDelay, twoPane = true, compact = short, askLocation, onAllowLocation, onDismissLocation, onUseLocation, onAlternatives, afterRide, companion, liveUpdatesOff, onLiveUpdatesSettings, onFollowPlan, onDroppedAlternatives, onTicket, approach, summary, Modifier.weight(1f))
             Box(Modifier.weight(1f).fillMaxHeight().padding(end = 16.dp, bottom = 16.dp)) {
                 if (liveMap && live != null) LiveMap(live.view, fill = true, approach = approach?.run) else TripMap(journey.legs, Modifier.fillMaxSize())
             }
         }
     } else {
-        TripList(detail, live, journey, changes, droppedIdx, dropped, connectionBroken, arrivalDelay, twoPane = false, askLocation, onAllowLocation, onDismissLocation, onUseLocation, onAlternatives, afterRide, companion, liveUpdatesOff, onLiveUpdatesSettings, onFollowPlan, onDroppedAlternatives, onTicket, approach, summary, Modifier.fillMaxSize())
+        TripList(detail, live, journey, changes, droppedIdx, dropped, connectionBroken, arrivalDelay, twoPane = false, compact = short, askLocation, onAllowLocation, onDismissLocation, onUseLocation, onAlternatives, afterRide, companion, liveUpdatesOff, onLiveUpdatesSettings, onFollowPlan, onDroppedAlternatives, onTicket, approach, summary, Modifier.fillMaxSize())
     }
 }
 
@@ -644,6 +650,7 @@ private fun TripList(
     connectionBroken: Boolean,
     arrivalDelay: Int,
     twoPane: Boolean,
+    compact: Boolean,
     askLocation: Boolean,
     onAllowLocation: () -> Unit,
     onDismissLocation: () -> Unit,
@@ -699,7 +706,7 @@ private fun TripList(
         // While the trip is live, everything live is in the one card, the notices as its rows ("Any train",
         // the ride that does not run, "re-planned", "Back to the plan"); above it only what does not change.
         // The journey as followed: a connection taken instead replaces the times of the rides that do not run.
-        item(key = "header") { TripHeader(journey, live = live != null) }
+        item(key = "header") { TripHeader(journey, live = live != null, compact = compact) }
         if (live != null) {
             item(key = "travel-day") {
                 LiveCard(
@@ -821,12 +828,37 @@ private fun freshness(detail: TripDetail): LiveStatus? =
  * The trip's day and, when it has one, its title (the route is the top
  * bar's). While the trip is live that is all: its times are in the live
  * card. Otherwise the departure and the arrival with their delays, and one
- * line of facts.
+ * line of facts. [compact] (a phone on its side) says the same in two short
+ * lines: the day and the title, then the times and the facts.
  */
 @Composable
-private fun TripHeader(trip: Trip, live: Boolean) {
+private fun TripHeader(trip: Trip, live: Boolean, compact: Boolean = false) {
     val first = trip.legs.firstOrNull { !it.isWalk }
     val last = trip.legs.lastOrNull { !it.isWalk }
+    if (compact) {
+        // A phone on its side: the same, in two short lines, so the live card or the timeline starts high.
+        Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(TripFormat.longDay(trip.departureAt), style = AbeonaType.meta, color = brand, maxLines = 1)
+                if (!trip.title.isNullOrBlank()) {
+                    Text(
+                        " · ${trip.displayTitle}",
+                        style = AbeonaType.body.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (live) return@Column
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShiftedTime(first?.from?.plannedAt, first?.from?.expectedAt, AbeonaType.title, cancelled = first?.cancelled == true)
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "to", tint = muted, modifier = Modifier.size(16.dp))
+                ShiftedTime(last?.to?.plannedAt, last?.to?.expectedAt, AbeonaType.title, cancelled = last?.cancelled == true)
+                FactLine(Modifier.padding(start = 8.dp)) { JourneyFacts(trip) }
+            }
+        }
+        return
+    }
     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(TripFormat.longDay(trip.departureAt), style = AbeonaType.meta, color = brand)
         if (!trip.title.isNullOrBlank()) Text(trip.displayTitle, style = AbeonaType.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
