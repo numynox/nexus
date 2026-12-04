@@ -9,7 +9,7 @@
   import "leaflet/dist/leaflet.css";
   import { Maximize2, X } from "lucide-svelte";
   import { onMount, type Snippet } from "svelte";
-  import { basemap, isDarkTheme } from "../lib/basemap";
+  import { BASEMAP_LABEL_OPACITY, basemap, isDarkTheme } from "../lib/basemap";
 
   type Leaflet = typeof import("leaflet");
 
@@ -70,6 +70,8 @@
       let dark = isDarkTheme();
       const b = basemap(dark);
       const tiles = L.tileLayer(b.url, { attribution: b.attribution, subdomains: b.subdomains, maxZoom: b.maxZoom }).addTo(map);
+      // The place names over the land, faded, and still under the route (overlayPane).
+      const names = b.labels ? L.tileLayer(b.labels, { subdomains: b.subdomains, maxZoom: b.maxZoom, opacity: BASEMAP_LABEL_OPACITY }).addTo(map) : null;
       const pane = map.getPane("tilePane");
       if (pane) pane.style.filter = b.filter;
       themes = new MutationObserver(() => {
@@ -77,6 +79,7 @@
         dark = !dark;
         const next = basemap(dark);
         tiles.setUrl(next.url);
+        if (names && next.labels) names.setUrl(next.labels);
         if (pane) pane.style.filter = next.filter;
       });
       themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });

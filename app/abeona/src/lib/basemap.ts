@@ -6,12 +6,17 @@
  * (decisions/2026-11-15-abeona-dark-map.md); `filter` is applied to the tiles
  * only, never to the route drawn on them. Android's TripMap.kt applies the same
  * numbers as MapLibre raster paint.
+ *
+ * With CARTO the place names come as tiles of their own (`labels`), drawn over
+ * the land but under the route and faded, so the trip's own names lead
+ * (decisions/2026-12-04-abeona-map-calmer-and-clearer.md).
  */
 export function basemap(dark = false) {
   const cartoKey = import.meta.env.PUBLIC_CARTO_API_KEY;
   if (cartoKey) {
     return {
-      url: `https://{s}.basemaps.cartocdn.com/${dark ? "dark_all" : "light_all"}/{z}/{x}/{y}{r}.png?key=${cartoKey}`,
+      url: `https://{s}.basemaps.cartocdn.com/${dark ? "dark_nolabels" : "light_nolabels"}/{z}/{x}/{y}{r}.png?key=${cartoKey}`,
+      labels: `https://{s}.basemaps.cartocdn.com/${dark ? "dark_only_labels" : "light_only_labels"}/{z}/{x}/{y}{r}.png?key=${cartoKey}` as string | null,
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
       subdomains: "abcd",
@@ -22,6 +27,7 @@ export function basemap(dark = false) {
   }
   return {
     url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    labels: null as string | null,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     subdomains: "abc",
     maxZoom: 19,
@@ -29,6 +35,9 @@ export function basemap(dark = false) {
     filter: dark ? "invert(0.9) hue-rotate(180deg) saturate(0.5) brightness(0.9)" : "none",
   };
 }
+
+/** How strongly the basemap's own place names show: enough to find one's way, quieter than the trip's names. */
+export const BASEMAP_LABEL_OPACITY = 0.7;
 
 /** Whether the page shows a dark theme now (Abeona's own or a shared one). */
 export function isDarkTheme(): boolean {
