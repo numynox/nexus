@@ -184,6 +184,8 @@ data class LiveView(
     val reason: AlternativesReason?,
     /** On board, how fast: the train's Wi-Fi, else the phone's fresh fix; null standing or unknown. */
     val speedKmh: Double? = null,
+    /** The kind of train on board ("ICE 4"), from its Wi-Fi; only beside the speed that Wi-Fi gave. */
+    val trainModel: String? = null,
 )
 
 /**
@@ -217,7 +219,8 @@ fun liveView(
     }
     // The train's Wi-Fi when it says, else the satellites: most trains have no portal to ask.
     val speed = (onboard?.speedKmh ?: fix?.speedKmh)?.takeIf { it >= 1 && day.kind == TravelDayKind.OnBoard }
-    return LiveView(trip, day, now, stationMinutes, leg, progress, change, evidence, marker, onboard, reason, speed)
+    val model = onboard?.model?.takeIf { onboard.speedKmh != null && speed == onboard.speedKmh }
+    return LiveView(trip, day, now, stationMinutes, leg, progress, change, evidence, marker, onboard, reason, speed, model)
 }
 
 /**
@@ -1292,15 +1295,20 @@ private fun BandRow(
     StopRow(name = "", rail = rail, content = {
         Column(Modifier.weight(1f).padding(top = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val kmh = speed?.let { "${it.roundToInt()} km/h" }
+            // The kind of train only beside a speed: it is the Wi-Fi's small print, not news.
+            val model = view.trainModel?.takeIf { kmh != null }
             val speedFact: @Composable () -> Unit = {
                 kmh?.let {
-                    Row(
-                        Modifier.clearAndSetSemantics { contentDescription = "Speed $it" },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    // The kind of train under the speed, so the destination keeps its room.
+                    Column(
+                        Modifier.clearAndSetSemantics { contentDescription = listOfNotNull("Speed $it", model).joinToString(", ") },
+                        horizontalAlignment = if (RowGrid.large) Alignment.Start else Alignment.End,
                     ) {
-                        Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text(it, style = AbeonaType.body.copy(fontWeight = FontWeight.Bold), maxLines = 1)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text(it, style = AbeonaType.body.copy(fontWeight = FontWeight.Bold), maxLines = 1)
+                        }
+                        model?.let { m -> Text(m, style = AbeonaType.meta, color = muted, maxLines = 1) }
                     }
                 }
             }

@@ -402,7 +402,7 @@ fun TripMap(
     val shown = if (live && expandable) view else Framing.Now
     val shape = RoundedCornerShape(24.dp)
     Box(modifier.clip(shape)) {
-        RouteMap(scene, context, Modifier.fillMaxSize(), interactive = false, full = false, view = shown, following = true, live = live)
+        RouteMap(scene, context, Modifier.fillMaxSize(), interactive = false, full = false, view = shown, following = true, live = live, closeUp = expandable)
         if (expandable) {
             // Over the map view, which would otherwise take the touch itself.
             Box(
@@ -601,11 +601,15 @@ private fun StopSheet(stop: MapStop, onClose: () -> Unit, modifier: Modifier = M
     }
 }
 
-/** The camera's points: [view]'s moment (the small map's frame, full screen close up), ride or whole trip; off the travel day the whole trip. */
-private fun cameraPoints(scene: MapScene, view: Framing, full: Boolean, live: Boolean): List<MapPoint> = when {
+/**
+ * The camera's points: [view]'s moment, ride or whole trip; off the travel day
+ * the whole trip. "Now" is close up (on board here and the next stop) wherever
+ * the views can be chosen; a map without them frames the moment, which on board
+ * is the whole ride. Otherwise "Now" and "This ride" would look the same.
+ */
+private fun cameraPoints(scene: MapScene, view: Framing, closeUp: Boolean, live: Boolean): List<MapPoint> = when {
     !live -> scene.whole
-    !full && view == Framing.Now -> scene.frame
-    view == Framing.Now -> if (live) scene.close else scene.whole
+    view == Framing.Now -> if (closeUp) scene.close else scene.frame
     view == Framing.Ride -> scene.ride
     else -> scene.whole
 }
@@ -620,6 +624,8 @@ private fun RouteMap(
     view: Framing,
     following: Boolean,
     live: Boolean,
+    /** "Now" close up: where the views can be chosen (full screen, a map that opens). */
+    closeUp: Boolean = full,
     controls: Rect? = null,
     onPanned: () -> Unit = {},
     onStop: (MapStop) -> Unit = {},
@@ -629,7 +635,7 @@ private fun RouteMap(
     val navigation = WindowInsets.navigationBars.getBottom(density)
     val margins: (Int, Int) -> IntArray = { w, h -> mapMargins(density, full, w, h, controls, navigation) }
     if ((ctx.applicationContext as? AbeonaApplication)?.mapsAvailable == false) {
-        SchematicTripMap(scene, context, modifier, cameraPoints(scene, view, full, live), full, margins)
+        SchematicTripMap(scene, context, modifier, cameraPoints(scene, view, closeUp, live), full, margins)
         return
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -706,7 +712,7 @@ private fun RouteMap(
     }
 
     // The camera: the small map always frames the moment; full screen it follows while following.
-    val target = cameraPoints(scene, view, full, live)
+    val target = cameraPoints(scene, view, closeUp, live)
     val targetKey = target.joinToString(";") { "%.3f,%.3f".format(java.util.Locale.ROOT, it.lon, it.lat) } + "|$view|$following|${controls?.bottom?.toInt()}|${controls?.left?.toInt()}"
     LaunchedEffect(loaded, targetKey) {
         val map = loaded ?: return@LaunchedEffect

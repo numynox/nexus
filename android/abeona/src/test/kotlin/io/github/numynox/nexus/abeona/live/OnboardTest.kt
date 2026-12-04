@@ -50,6 +50,27 @@ class OnboardTest {
     }
 
     @Test
+    fun newerPortalsNameTheTrainInTheStatus() {
+        // Seen on ICE 683 (trainset 9025), 2026-12-04: tripInfo/trip answered 404.
+        val newer = """
+            {"bapServiceStatus":"ACTIVE","connection":true,"serviceLevel":"AVAILABLE_SERVICE","gpsStatus":"VALID",
+             "internet":"HIGH","latitude":50.649,"longitude":9.658,"series":"412","serverTime":1796410012995,
+             "speed":180.7,"trainType":"ICE","tzn":"ICE9025","vzn":683,"launchTime":"2026-12-04T16:53:00","wagonClass":"FIRST"}
+        """.trimIndent()
+        val status = parseIcePortal(newer, null, at)!!
+        assertEquals("ICE 683", status.trainLabel)
+        assertEquals("ICE9025", status.vehicle)
+        assertEquals("ICE 4", status.model)
+    }
+
+    @Test
+    fun anUnlistedClassHasNoModel() {
+        assertEquals("ICE T", iceModel("411"))
+        assertNull(iceModel("999"))
+        assertNull(iceModel(null))
+    }
+
+    @Test
     fun theTrainsetIsReadFromTheStatus() {
         assertEquals("ICE1166", parseIcePortal(iceStatus, null, at)!!.vehicle)
     }

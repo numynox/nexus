@@ -182,7 +182,7 @@ class LiveDashboardScreenshots {
     @Test fun onBoardIcePortal() = shot(
         "59e-live-ice-portal", "On board · from the ICE Portal", 46,
         signals = TravelSignals(onboardLegIndex = 0),
-        onboard = OnboardStatus("ICE Portal", "ICE", "25", 247.0, 49.94, 9.50, "Würzburg Hbf", at(75), "4", at(46)),
+        onboard = OnboardStatus("ICE Portal", "ICE", "25", 247.0, 49.94, 9.50, "Würzburg Hbf", at(75), "4", at(46), model = "ICE 3"),
     )
 
     @Test fun changing() = shot(

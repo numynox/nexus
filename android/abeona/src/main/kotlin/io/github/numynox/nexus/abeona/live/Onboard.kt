@@ -54,6 +54,8 @@ data class OnboardStatus(
     val exitSides: Map<String, ExitSide> = emptyMap(),
     /** The trainset ("ICE1166"), which does not change while one rides it. ICE Portal only. */
     val vehicle: String? = null,
+    /** The kind of train, from DB's class number ("412" → "ICE 4"). ICE Portal only. */
+    val model: String? = null,
 ) {
     val trainLabel: String? get() = listOfNotNull(trainType, trainNumber).joinToString(" ").ifEmpty { null }
 }
@@ -105,9 +107,10 @@ private fun JsonElement?.long(): Long? = prim()?.longOrNull
 private fun number(value: String?): String? = value?.filter { it.isDigit() }?.trimStart('0')?.ifEmpty { null }
 
 /**
- * DB's ICE Portal: `api1/rs/status` (speed, position, train type) and
- * `api1/rs/tripInfo/trip` (train number, stops). Null unless the status looks
- * like one, so a captive portal or an unrelated answer is never "on board".
+ * DB's ICE Portal: `api1/rs/status` (speed, position, train type; on newer
+ * portals also the train number, `vzn`) and `api1/rs/tripInfo/trip` (train
+ * number, stops; gone on newer portals). Null unless the status looks like
+ * one, so a captive portal or an unrelated answer is never "on board".
  */
 fun parseIcePortal(statusJson: String, tripJson: String?, at: Instant): OnboardStatus? {
     val status = runCatching { Lenient.parseToJsonElement(statusJson).obj() }.getOrNull() ?: return null
@@ -127,7 +130,7 @@ fun parseIcePortal(statusJson: String, tripJson: String?, at: Instant): OnboardS
     return OnboardStatus(
         portal = "ICE Portal",
         trainType = trip?.get("trainType").str() ?: status["trainType"].str(),
-        trainNumber = number(trip?.get("vzn").str()),
+        trainNumber = number(trip?.get("vzn").str()) ?: number(status["vzn"].str()),
         speedKmh = speed,
         lat = lat,
         lon = lon,
@@ -137,7 +140,19 @@ fun parseIcePortal(statusJson: String, tripJson: String?, at: Instant): OnboardS
         at = at,
         delayReason = reason,
         vehicle = status["tzn"].str(),
+        model = iceModel(status["series"].str()),
     )
+}
+
+/** DB's ICE classes by the name passengers know them by; null for one not listed. */
+fun iceModel(series: String?): String? = when (series?.trim()) {
+    "401" -> "ICE 1"
+    "402" -> "ICE 2"
+    "403", "406", "407" -> "ICE 3"
+    "408" -> "ICE 3neo"
+    "411", "415" -> "ICE T"
+    "412" -> "ICE 4"
+    else -> null
 }
 
 /** The last train a portal named with its number, so one lost answer does not lose it. */
