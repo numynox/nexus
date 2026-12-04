@@ -54,6 +54,8 @@ data class OnboardStatus(
     val exitSides: Map<String, ExitSide> = emptyMap(),
     /** The trainset ("ICE1166"), which does not change while one rides it. ICE Portal only. */
     val vehicle: String? = null,
+    /** The kind of train, from DB's class number ("412" → "ICE 4"). ICE Portal only. */
+    val model: String? = null,
 ) {
     val trainLabel: String? get() = listOfNotNull(trainType, trainNumber).joinToString(" ").ifEmpty { null }
 }
@@ -138,7 +140,19 @@ fun parseIcePortal(statusJson: String, tripJson: String?, at: Instant): OnboardS
         at = at,
         delayReason = reason,
         vehicle = status["tzn"].str(),
+        model = iceModel(status["series"].str()),
     )
+}
+
+/** DB's ICE classes by the name passengers know them by; null for one not listed. */
+fun iceModel(series: String?): String? = when (series?.trim()) {
+    "401" -> "ICE 1"
+    "402" -> "ICE 2"
+    "403", "406", "407" -> "ICE 3"
+    "408" -> "ICE 3neo"
+    "411", "415" -> "ICE T"
+    "412" -> "ICE 4"
+    else -> null
 }
 
 /** The last train a portal named with its number, so one lost answer does not lose it. */

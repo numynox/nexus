@@ -60,6 +60,14 @@ class OnboardTest {
         val status = parseIcePortal(newer, null, at)!!
         assertEquals("ICE 683", status.trainLabel)
         assertEquals("ICE9025", status.vehicle)
+        assertEquals("ICE 4", status.model)
+    }
+
+    @Test
+    fun anUnlistedClassHasNoModel() {
+        assertEquals("ICE T", iceModel("411"))
+        assertNull(iceModel("999"))
+        assertNull(iceModel(null))
     }
 
     @Test
