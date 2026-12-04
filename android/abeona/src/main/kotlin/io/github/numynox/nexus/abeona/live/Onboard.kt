@@ -105,9 +105,10 @@ private fun JsonElement?.long(): Long? = prim()?.longOrNull
 private fun number(value: String?): String? = value?.filter { it.isDigit() }?.trimStart('0')?.ifEmpty { null }
 
 /**
- * DB's ICE Portal: `api1/rs/status` (speed, position, train type) and
- * `api1/rs/tripInfo/trip` (train number, stops). Null unless the status looks
- * like one, so a captive portal or an unrelated answer is never "on board".
+ * DB's ICE Portal: `api1/rs/status` (speed, position, train type; on newer
+ * portals also the train number, `vzn`) and `api1/rs/tripInfo/trip` (train
+ * number, stops; gone on newer portals). Null unless the status looks like
+ * one, so a captive portal or an unrelated answer is never "on board".
  */
 fun parseIcePortal(statusJson: String, tripJson: String?, at: Instant): OnboardStatus? {
     val status = runCatching { Lenient.parseToJsonElement(statusJson).obj() }.getOrNull() ?: return null
@@ -127,7 +128,7 @@ fun parseIcePortal(statusJson: String, tripJson: String?, at: Instant): OnboardS
     return OnboardStatus(
         portal = "ICE Portal",
         trainType = trip?.get("trainType").str() ?: status["trainType"].str(),
-        trainNumber = number(trip?.get("vzn").str()),
+        trainNumber = number(trip?.get("vzn").str()) ?: number(status["vzn"].str()),
         speedKmh = speed,
         lat = lat,
         lon = lon,
