@@ -125,7 +125,7 @@ class AppScreenshots {
         tab("Statistics")
         waitFor(hasText("FUEL COST"))
         shot("07-statistics")
-        scrollTo("Recent drives")
+        scrollTo("Last 30 days")
         shot("08-statistics-driving")
         scrollTo("Kilometres per month")
         shot("09-statistics-charts")

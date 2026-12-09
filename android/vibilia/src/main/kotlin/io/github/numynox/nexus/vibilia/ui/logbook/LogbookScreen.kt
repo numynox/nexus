@@ -192,6 +192,9 @@ internal fun LogbookList(
         if (logbook.drivenDays.isNotEmpty()) {
             item(key = "distance-driven") { DistanceDrivenGraph(logbook.drivenDays) }
         }
+        if (logbook.recentDrives.isNotEmpty()) {
+            item(key = "recent-drives") { RecentDrivesList(logbook.recentDrives) }
+        }
         logbook.months.forEach { month ->
             stickyHeader(key = month.month.toString()) {
                 Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {

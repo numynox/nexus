@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.numynox.nexus.vibilia.AppContainer
 import io.github.numynox.nexus.vibilia.data.CarExpense
 import io.github.numynox.nexus.vibilia.data.DistanceMonth
+import io.github.numynox.nexus.vibilia.data.DrivePeriod
 import io.github.numynox.nexus.vibilia.data.DrivenDay
 import io.github.numynox.nexus.vibilia.data.OdometerReading
 import java.time.LocalDate
@@ -68,6 +69,8 @@ data class Logbook(
     val averageConsumption: Double?,
     /** The "Distance driven" graph's days; empty hides it. */
     val drivenDays: List<DrivenDay> = emptyList(),
+    /** Under the graph: [RecentDrives.pick]; empty hides the list. */
+    val recentDrives: List<DrivePeriod> = emptyList(),
 )
 
 /** Refuels, expenses and odometer readings of one car, newest first, grouped by month. */
@@ -99,7 +102,12 @@ class LogbookViewModel(private val container: AppContainer) : ViewModel() {
                 val driven = async {
                     container.statistics.distanceDrivenPerDay(carId, DrivenWeeks.since(LocalDate.now(), ZoneId.systemDefault()))
                 }
-                build(refuels.await(), expenses.await(), distance.await(), readings = readings.await()).copy(drivenDays = driven.await())
+                val now = Instant.now()
+                val drives = async { container.statistics.drivePeriods(carId, RecentDrives.since(now), now) }
+                build(refuels.await(), expenses.await(), distance.await(), readings = readings.await()).copy(
+                    drivenDays = driven.await(),
+                    recentDrives = RecentDrives.pick(drives.await(), LocalDate.now(), ZoneId.systemDefault()),
+                )
             }
             // A refresh that failed leaves the logbook that was there.
             if (!(force && result is Loadable.Failed && _state.value is Loadable.Ready)) _state.value = result

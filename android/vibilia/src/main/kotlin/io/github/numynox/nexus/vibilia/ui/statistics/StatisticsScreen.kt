@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -61,7 +60,6 @@ import io.github.numynox.nexus.vibilia.data.DriveModel
 import io.github.numynox.nexus.vibilia.ui.AppViewModel
 import io.github.numynox.nexus.vibilia.ui.common.CarSwitcher
 import io.github.numynox.nexus.core.ui.Loadable
-import io.github.numynox.nexus.vibilia.ui.common.Tag
 import io.github.numynox.nexus.vibilia.ui.common.containerViewModel
 import io.github.numynox.nexus.core.ui.valueOrNull
 import java.time.LocalDate
@@ -234,9 +232,8 @@ private fun Metrics(stats: CarStatistics, model: DriveModel?) {
 // ── Driving ──────────────────────────────────────────────────────────────────
 
 /**
- * What Bluetooth tracking has learned: the model, the last 30 days spread over
- * the days actually driven, and the recent drives (several phones' reports
- * merged into one).
+ * What Bluetooth tracking has learned: the model, and the last 30 days spread
+ * over the days actually driven.
  */
 @Composable
 private fun DrivingSection(overview: CarOverview, model: DriveModel) {
@@ -280,21 +277,6 @@ private fun DrivingSection(overview: CarOverview, model: DriveModel) {
                 xRange = (today - 29)..today,
                 modifier = Modifier.fillMaxWidth().height(180.dp),
             )
-        }
-        if (overview.recentDrives.isNotEmpty()) {
-            SectionHeader("Recent drives")
-            overview.recentDrives.take(8).forEach { drive ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${NexusFormat.date(drive.startedAt)}, ${NexusFormat.time(drive.startedAt)} – ${NexusFormat.time(drive.endedAt)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (drive.reporterCount > 1) Tag("${drive.reporterCount} phones", MaterialTheme.colorScheme.tertiary)
-                    Spacer(Modifier.size(8.dp))
-                    Text(NexusFormat.duration(drive.hours), style = MaterialTheme.typography.labelLarge.tabular())
-                }
-            }
         }
     }
 }

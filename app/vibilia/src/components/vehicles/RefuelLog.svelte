@@ -11,16 +11,22 @@
   } from "lucide-svelte";
   import {
     fetchCarDistanceDrivenPerDay,
+    fetchCarDrivePeriods,
     fetchCarExpensesForCar,
     fetchCarKmPerMonth,
     fetchOdometerReadingsForCar,
     fetchRefuelEventsForCar,
     type CarDistanceMonth,
+    type CarDrivePeriod,
     type CarDrivenDay,
   } from "../../lib/data";
   import DistanceDrivenGraph, {
     drivenSince,
   } from "./DistanceDrivenGraph.svelte";
+  import RecentDrives, {
+    pickRecentDrives,
+    RECENT_DRIVE_DAYS,
+  } from "./RecentDrives.svelte";
   import ExpenseForm from "./ExpenseForm.svelte";
   import OdometerReadingForm from "./OdometerReadingForm.svelte";
   import RefuelForm from "./RefuelForm.svelte";
@@ -38,6 +44,8 @@
   let distanceByMonth = $state<Record<string, CarDistanceMonth>>({});
   /** The "Distance driven" graph's days; empty hides it. */
   let drivenDays = $state<CarDrivenDay[]>([]);
+  /** Under the graph; empty hides the list. */
+  let recentDrives = $state<CarDrivePeriod[]>([]);
   let loading = $state(true);
   let showForm = $state(false);
   let formType = $state<"refuel" | "expense" | "reading">("refuel");
@@ -80,21 +88,29 @@
 
   async function fetchEvents() {
     loading = true;
-    const [refuels, expenses, readings, months, driven] = await Promise.all([
-      fetchRefuelEventsForCar(car.id),
-      fetchCarExpensesForCar(car.id),
-      fetchOdometerReadingsForCar(car.id),
-      // Extra detail: the log still loads without it.
-      fetchCarKmPerMonth(
-        car.id,
-        new Date(0).toISOString(),
-        new Date().toISOString(),
-      ).catch(() => [] as CarDistanceMonth[]),
-      fetchCarDistanceDrivenPerDay(car.id, drivenSince()).catch(
-        () => [] as CarDrivenDay[],
-      ),
-    ]);
+    const now = dayjs();
+    const [refuels, expenses, readings, months, driven, drives] =
+      await Promise.all([
+        fetchRefuelEventsForCar(car.id),
+        fetchCarExpensesForCar(car.id),
+        fetchOdometerReadingsForCar(car.id),
+        // Extra detail: the log still loads without it.
+        fetchCarKmPerMonth(
+          car.id,
+          new Date(0).toISOString(),
+          new Date().toISOString(),
+        ).catch(() => [] as CarDistanceMonth[]),
+        fetchCarDistanceDrivenPerDay(car.id, drivenSince()).catch(
+          () => [] as CarDrivenDay[],
+        ),
+        fetchCarDrivePeriods(
+          car.id,
+          now.subtract(RECENT_DRIVE_DAYS, "day").toISOString(),
+          now.toISOString(),
+        ),
+      ]);
     drivenDays = driven;
+    recentDrives = pickRecentDrives(drives, now);
     distanceByMonth = Object.fromEntries(
       months.map((month) => [month.month_key.slice(0, 7), month]),
     );
@@ -503,6 +519,7 @@
     </div>
   {:else}
     <DistanceDrivenGraph days={drivenDays} />
+    <RecentDrives drives={recentDrives} />
     <div class="relative">
       {#if events.length > 0}
         <div

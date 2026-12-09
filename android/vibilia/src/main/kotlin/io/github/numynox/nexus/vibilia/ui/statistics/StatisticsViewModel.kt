@@ -7,7 +7,6 @@ import io.github.numynox.nexus.vibilia.data.CarStatistics
 import io.github.numynox.nexus.vibilia.data.DailyDistance
 import io.github.numynox.nexus.vibilia.data.DistanceMonth
 import io.github.numynox.nexus.vibilia.data.DriveModel
-import io.github.numynox.nexus.vibilia.data.DrivePeriod
 import io.github.numynox.nexus.vibilia.data.OdometerPoint
 import io.github.numynox.nexus.vibilia.data.PlotEvent
 import io.github.numynox.nexus.vibilia.data.WeeklyMinimum
@@ -38,9 +37,8 @@ data class CarOverview(
     val statistics: CarStatistics?,
     val years: List<Int>,
     val model: DriveModel?,
-    /** Daily distance over the last 30 days, and the drives behind it. */
+    /** Daily distance over the last 30 days. */
     val recentDays: List<DailyDistance>,
-    val recentDrives: List<DrivePeriod>,
 )
 
 data class Plots(
@@ -95,14 +93,12 @@ class StatisticsViewModel(private val container: AppContainer) : ViewModel() {
             val now = Instant.now()
             val monthAgo = LocalDate.now().minusDays(29).atStartOfDay(ZoneId.systemDefault()).toInstant()
             val days = viewModelScope.async { container.statistics.dailyDistance(carId, monthAgo, now) }
-            val drives = viewModelScope.async { container.statistics.drivePeriods(carId, now.minusSeconds(14 * 86_400L), now) }
             val b = bounds.await()
             CarOverview(
                 statistics = stats.await(),
                 years = if (b.minYear != null && b.maxYear != null) (b.maxYear downTo b.minYear).toList() else emptyList(),
                 model = model.await(),
                 recentDays = days.await(),
-                recentDrives = drives.await().sortedByDescending { it.startedAt },
             )
         }
         if (this.carId == carId) {
