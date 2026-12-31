@@ -116,7 +116,10 @@ fun DrawScope.drawSkyOfTheDay(day: OwlDay, night: Boolean, colors: SkyColors, ti
         val f = (time / 11f).mod(1f)
         val lit = f in 0.886f..0.896f || f in 0.915f..0.92f
         if (lit) {
-            drawCircle(Brush.radialGradient(listOf(year.bolt.copy(alpha = 0.22f), Color.Transparent), Offset(90f, 70f), 170f), 170f, Offset(90f, 70f))
+            // Wide and flat, so its glow has faded before the panel's top.
+            withTransform({ translate(90f, 84f); scale(1f, 80f / 150f, Offset.Zero) }) {
+                drawCircle(Brush.radialGradient(listOf(year.bolt.copy(alpha = 0.22f), Color.Transparent), Offset.Zero, 150f), 150f, Offset.Zero)
+            }
             drawPath(path(OwlArt.Bolt), year.bolt, style = Stroke(2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
@@ -152,8 +155,8 @@ fun DrawScope.drawSkyOfTheDay(day: OwlDay, night: Boolean, colors: SkyColors, ti
         }
         val flap = 0.25f + 0.75f * cos(PI.toFloat() * time / 0.16f)
         withTransform({ translate(x, y); scale(scale, scale, Offset.Zero) }) {
-            withTransform({ scale(1f, flap, Offset(0f, 1.5f)) }) { OwlArt.Bat[0].draw(this, colors) }
-            OwlArt.Bat[1].draw(this, colors)
+            withTransform({ scale(1f, flap, Offset(0f, 1.5f)) }) { OwlArt.Bat[0].draw(this, colors, batShown(p)) }
+            OwlArt.Bat[1].draw(this, colors, batShown(p))
         }
     }
     if (visitor == Visitor.Moth) {
@@ -205,10 +208,10 @@ private fun DrawScope.drawFogBand(band: FloatArray, dx: Float, colour: Color) {
 // ── On the branch ─────────────────────────────────────────────────────────
 
 /** The leaves out today, coloured by the season, swaying in the wind. */
-fun DrawScope.drawSeasonLeaves(day: OwlDay, bend: Float, time: Float, drawLeaf: DrawScope.(Offset, Float, Float, Color) -> Unit) {
+fun DrawScope.drawSeasonLeaves(day: OwlDay, night: Boolean, bend: Float, time: Float, drawLeaf: DrawScope.(Offset, Float, Float, Color) -> Unit) {
     val windy = day.weather == Weather.Wind || day.weather == Weather.Storm
     LeafSlots.forEach { slot ->
-        if (day.leaves <= slot.order) return@forEach
+        if (!leafOut(slot, day, day.visitor(night))) return@forEach
         val sway = if (windy) -9f + 20f * swing(time, 3.2f, -(abs(slot.angle) % 7f) / 5f / 3.2f) else 0f
         val colour = Color(0xFF000000 or leafColor(day.dayOfYear + slot.jitter * 10f, slot.dark).toLong())
         drawLeaf(Offset(slotX(slot), slotY(slot, bend)), slot.angle + sway, slot.size * leafGrowth(slot, day.dayOfYear), colour)
@@ -221,12 +224,12 @@ fun DrawScope.drawSnowOnBranch(day: OwlDay, bend: Float, colors: SkyColors) {
         val snow = Path()
         SnowBumps.forEachIndexed { i, bump ->
             val x = -220f + i * 6f
-            val y = topOf(x, bend) - bump - if (x < 0f) 1.5f else 0f
+            val y = topOf(x, bend) - (bump + if (x < 0f) 1.5f else 0f) * snowDepth(x)
             if (i == 0) snow.moveTo(x, y) else snow.lineTo(x, y)
         }
         for (i in SnowBumps.indices.reversed()) {
             val x = -220f + i * 6f
-            snow.lineTo(x, topOf(x, bend) + 2f)
+            snow.lineTo(x, topOf(x, bend) + 2f * snowDepth(x))
         }
         snow.close()
         drawPath(snow, colors.year.snow)
@@ -245,13 +248,18 @@ fun DrawScope.drawSnowOnBranch(day: OwlDay, bend: Float, colors: SkyColors) {
     }
 }
 
+/** The string of the Christmas lights, and the sockets of its bulbs. */
+private val LightWire = Color(0xFF3B4A36)
+
 /** Buds, blossom, acorns, a web, a marked day's things, and the visitors that perch. */
 fun DrawScope.drawBranchLife(day: OwlDay, night: Boolean, hour: Int, bend: Float, colors: SkyColors, time: Float, reaction: Reaction?) {
     val s = day.season
     val visitor = day.visitor(night)
+    val lift = if (day.snowLies) SnowLift else 0f
 
     if (s.buds > 0f && day.leaves < 0.3f) {
-        LeafSlots.filter { it.order <= 0.7f }.forEach { slot ->
+        // A bud is gone once its leaf is out.
+        LeafSlots.filter { it.order <= 0.7f && day.leaves <= it.order }.forEach { slot ->
             val g = 0.5f + s.buds * 0.9f
             withTransform({ translate(slotX(slot), slotY(slot, bend)); rotate(slot.angle, Offset.Zero) }) {
                 drawOval(Color(0xFF8FAE5A), Offset(-2.2f * g, -1.5f * g), androidx.compose.ui.geometry.Size(4.4f * g, 3f * g))
@@ -261,23 +269,26 @@ fun DrawScope.drawBranchLife(day: OwlDay, night: Boolean, hour: Int, bend: Float
     if (s.blossom > 0f) {
         val all = blossoms(bend)
         all.forEachIndexed { i, (x, y, size) ->
-            if (i.toFloat() / all.size >= s.blossom + 0.15f) return@forEachIndexed
+            if (i.toFloat() / all.size >= s.blossom + 0.15f || (i in 3..4 && tipTaken(visitor))) return@forEachIndexed
             val k = size * (0.6f + 0.4f * s.blossom)
             withTransform({ translate(x, y); scale(k, k, Offset.Zero) }) { drawShapes(flower(i * 23f), colors) }
         }
     }
     if (s.acorns && day.marked == null) {
-        AcornXs.forEach { x -> withTransform({ translate(x, underOf(x, bend) - 1f) }) { drawShapes(OwlArt.Acorn, colors) } }
+        AcornXs.filter { visitor != Visitor.Web || it < 262f }.forEach { x -> withTransform({ translate(x, underOf(x, bend) - 1f) }) { drawShapes(OwlArt.Acorn, colors) } }
     }
 
     if (visitor == Visitor.Web) {
         val wobble = reaction.since("web", time, 1.4f)
         val k = if (wobble != null) keyframes(wobble / 1.4f, 0f to 1f, 0.15f to 1.12f, 0.35f to 0.92f, 0.6f to 1.04f, 1f to 1f) else 1f
-        val top = branchY(WebCentreX, bend)
-        withTransform({ scale(1f, k, Offset(WebCentreX, top)) }) {
-            val anchors = webAnchors(bend)
+        withTransform({ translate(0f, sag(WebCentreX) * bend); scale(1f, k, Offset(WebCentreX, branchY(WebCentreX, 0f))) }) {
+            val anchors = WebAnchors
             val web = Path()
-            anchors.forEach { (ax, ay) -> web.moveTo(WebCentreX, WebCentreY); web.lineTo(ax, ay) }
+            anchors.forEachIndexed { i, (ax, ay) ->
+                val reach = if (i < WebHeld) 1f else 0.8f
+                web.moveTo(WebCentreX, WebCentreY)
+                web.lineTo(WebCentreX + (ax - WebCentreX) * reach, WebCentreY + (ay - WebCentreY) * reach)
+            }
             for (ring in 1..4) {
                 anchors.forEachIndexed { i, (ax, ay) ->
                     val x = WebCentreX + (ax - WebCentreX) * ring / 5f
@@ -288,11 +299,14 @@ fun DrawScope.drawBranchLife(day: OwlDay, night: Boolean, hour: Int, bend: Float
             }
             // In winter the web is rimed with frost instead of dew.
             val frosted = isWinter(day.date.monthValue)
+            // An icy edge first, or white frost would vanish on a light theme.
+            if (frosted) drawPath(web, colors.year.snowEdge, style = Stroke(1.6f, join = StrokeJoin.Round))
             drawPath(web, if (frosted) colors.year.snow.copy(alpha = 0.85f) else colors.year.web, style = Stroke(if (frosted) 0.9f else 0.6f))
             anchors.forEachIndexed { i, (ax, ay) ->
                 listOf(0.4f, 0.8f).forEachIndexed { j, f ->
                     val glint = 0.65f + 0.35f * cos(Tau * (time / 3f + (i * 0.7f + j) / 3f))
                     val dew = if (frosted) colors.year.snow else colors.star
+                    if (frosted) drawCircle(colors.year.snowEdge.copy(alpha = colors.year.snowEdge.alpha * glint), 1.8f, Offset(WebCentreX + (ax - WebCentreX) * f, WebCentreY + (ay - WebCentreY) * f))
                     drawCircle(dew.copy(alpha = glint), if (frosted) 1.3f else 1f, Offset(WebCentreX + (ax - WebCentreX) * f, WebCentreY + (ay - WebCentreY) * f))
                 }
             }
@@ -318,14 +332,15 @@ fun DrawScope.drawBranchLife(day: OwlDay, night: Boolean, hour: Int, bend: Float
                     val x = (1 - t) * (1 - t) * a + 2 * t * (1 - t) * mx + t * t * c
                     val y = (1 - t) * (1 - t) * ya + 2 * t * (1 - t) * my + t * t * yc + 3f
                     val colour = Color(BulbColours[(i * 2 + j) % 4])
-                    var alpha = 1f - 0.65f * swing(time, 4.8f, -((b * 0.37f) % 2.4f) / 4.8f)
+                    var alpha = 1f - 0.5f * swing(time, 4.8f, -((b * 0.37f) % 2.4f) / 4.8f)
                     if (chase != null && abs(chase - b * 0.07f - 0.25f) < 0.25f) alpha = 0.1f
                     drawCircle(colour.copy(alpha = 0.25f * alpha), 6f, Offset(x, y))
+                    drawLine(LightWire, Offset(x, y - 3.6f), Offset(x, y - 2.4f), 2.4f, StrokeCap.Round)
                     drawOval(colour.copy(alpha = alpha), Offset(x - 2f, y - 2.8f), androidx.compose.ui.geometry.Size(4f, 5.6f))
                     b++
                 }
             }
-            drawPath(wire, Color(0xFF3B4A36), style = Stroke(1f))
+            drawPath(wire, LightWire, style = Stroke(1f))
             val swung = reaction.since("bauble", time, 1.8f)
             withTransform({ translate(twigEndX(), twigEndY(bend)); rotate(hanging(time, 0f, swung), Offset.Zero) }) { drawShapes(OwlArt.Bauble, colors) }
         }
@@ -337,7 +352,7 @@ fun DrawScope.drawBranchLife(day: OwlDay, night: Boolean, hour: Int, bend: Float
         }
         Marked.Nikolaus -> {
             val swung = reaction.since("boot", time, 1.4f)
-            withTransform({ translate(BootX, topOf(BootX, bend) + 0.8f); rotate(if (swung != null) damped(swung) else 0f, Offset(5f, 0f)) }) {
+            withTransform({ translate(BootX, topOf(BootX, bend) + 0.8f - lift); rotate(if (swung != null) damped(swung) else 0f, Offset(5f, 0f)) }) {
                 drawShapes(OwlArt.Boot, colors)
             }
         }
@@ -362,23 +377,26 @@ fun DrawScope.drawBranchLife(day: OwlDay, night: Boolean, hour: Int, bend: Float
             val e = reaction.since("squirrel", time, 3.8f)
             val f = (e ?: 0f) / 3.8f
             val dx = if (e == null) 0f else keyframes(f, 0f to 0f, 0.1f to -110f, 0.58f to -110f, 0.68f to -40f, 0.89f to -40f, 1f to 0f)
-            val shown = if (e != null && f in 0.105f..0.575f) 0f else 1f
+            // Out of sight before it stops: on a wide panel it is still on the branch there.
+            val shown = if (e == null) 1f else keyframes(f, 0.07f to 1f, 0.1f to 0f, 0.58f to 0f, 0.63f to 1f)
             val tailF = (time / 3.4f).mod(1f)
             val tail = keyframes(tailF, 0f to 0f, 0.7f to 0f, 0.76f to -9f, 0.82f to 5f, 0.88f to -5f, 1f to 0f)
             val nibF = (time / 2.8f).mod(1f)
             val nibble = keyframes(nibF, 0f to 0f, 0.6f to 0f, 0.66f to -1.5f, 0.72f to 0f, 0.78f to -1.5f, 0.84f to 0f, 1f to 0f)
-            withTransform({ translate(SquirrelX + dx, topOf(SquirrelX, bend) + 1f) }) {
-                withTransform({ rotate(tail, Offset(-3f, -5f)) }) { OwlArt.Squirrel[0].draw(this, colors, shown) }
+            withTransform({ translate(SquirrelX + dx, topOf(SquirrelX, bend) + 1f - lift) }) {
+                withTransform({ rotate(tail, Offset(-3f, -5f)) }) {
+                    OwlArt.Squirrel[0].draw(this, colors, shown)
+                    if (day.snowLies) {
+                        drawPath(path(OwlArt.TailSnow), colors.year.snow, alpha = shown)
+                        drawPath(path(OwlArt.TailSnow), colors.year.snowEdge, alpha = shown, style = Stroke(0.6f))
+                    }
+                }
                 OwlArt.Squirrel[1].draw(this, colors, shown)
                 withTransform({ translate(0f, nibble) }) {
                     OwlArt.Squirrel[2].draw(this, colors, shown)
                     if (day.dayOfYear >= 245) OwlArt.Squirrel[3].draw(this, colors, shown)
                 }
                 OwlArt.Squirrel[4].draw(this, colors, shown)
-                if (day.snowLies) {
-                    val cap = path("M -26 -48 C -22 -56 -8 -58 0 -52 C -8 -53 -18 -52 -26 -48 Z")
-                    drawPath(cap, colors.year.snow, alpha = shown)
-                }
             }
         }
         Visitor.Robin, Visitor.BlueTit -> {
@@ -392,7 +410,7 @@ fun DrawScope.drawBranchLife(day: OwlDay, night: Boolean, hour: Int, bend: Float
                 hx -= 6f * k
                 hy -= 28f * k
             }
-            withTransform({ translate(BirdX + hx, topOf(BirdX, bend) + 0.5f + hy); rotate(tilt, Offset(0f, 0f)) }) {
+            withTransform({ translate(BirdX + hx, topOf(BirdX, bend) + 0.5f - lift + hy); rotate(tilt, Offset(0f, 0f)) }) {
                 (if (visitor == Visitor.Robin) OwlArt.Robin else OwlArt.BlueTit)[0].draw(this, colors)
             }
         }
@@ -408,13 +426,15 @@ fun DrawScope.drawBranchLife(day: OwlDay, night: Boolean, hour: Int, bend: Float
             val hidden = reaction.since("snail", time, 3f)?.let { e -> keyframes(e / 3f, 0f to 1f, 0.1f to 0f, 0.9f to 0f, 1f to 1f) } ?: 1f
             withTransform({ translate(x, topOf(x, bend) + 0.6f); rotate(tilt, Offset.Zero); translate(crawl, 0f) }) {
                 withTransform({ translate(-6f * (1f - hidden), 0f) }) { OwlArt.Snail[0].draw(this, colors, hidden) }
-                OwlArt.Snail[1].draw(this, colors)
+                // Hidden, the shell sinks onto the bark.
+                withTransform({ translate(0f, 2.4f * (1f - hidden)) }) { OwlArt.Snail[1].draw(this, colors) }
             }
         }
         Visitor.Ladybird -> {
-            val walk = -3f + 8f * swing(time, 12f)
+            val at = ladybirdPlace(day)
+            val walk = -2f + 4f * swing(time, 12f)
             val fly = reaction.since("ladybird", time, 2f)?.let { sin(PI.toFloat() * it / 2f) } ?: 0f
-            withTransform({ translate(LadybirdX, LadybirdY + sag(LadybirdX) * bend); rotate(LadybirdAngle, Offset.Zero); translate(walk - 30f * fly, 10f * fly) }) {
+            withTransform({ translate(at.x, at.y + sag(at.x) * bend); rotate(at.angle, Offset.Zero); translate(walk + 30f * fly, -14f * fly) }) {
                 OwlArt.Ladybird[0].draw(this, colors)
             }
         }
@@ -436,7 +456,7 @@ fun perchedAt(day: OwlDay, night: Boolean, hour: Int): List<Pair<String, Offset>
         Visitor.Robin -> out += "robin" to Offset(BirdX, topOf(BirdX) - 14f)
         Visitor.BlueTit -> out += "bluetit" to Offset(BirdX, topOf(BirdX) - 14f)
         Visitor.Snail -> out += "snail" to Offset(snailX(hour), topOf(snailX(hour)) - 9f)
-        Visitor.Ladybird -> out += "ladybird" to Offset(LadybirdX, LadybirdY)
+        Visitor.Ladybird -> out += "ladybird" to ladybirdPlace(day).let { Offset(it.x, it.y) }
         Visitor.Web -> out += "web" to Offset(WebCentreX, WebCentreY - 4f)
         else -> Unit
     }
@@ -517,7 +537,7 @@ fun DrawScope.drawWeatherFront(day: OwlDay, night: Boolean, colors: SkyColors, t
             var glow = 0.1f + 0.9f * swing(time, f.blink, f.phase).let { it * it }
             if (lit != null) glow = if (lit < 1.05f) 1f else 1f - 0.9f * (lit - 1.05f) / 0.45f
             val a = glow * view.fade(f.x, y)
-            drawCircle(year.firefly.copy(alpha = 0.22f * a), 7f, Offset(f.x, y))
+            drawCircle(Brush.radialGradient(listOf(year.firefly.copy(alpha = 0.6f * a), year.firefly.copy(alpha = 0f)), Offset(f.x, y), 9f), 9f, Offset(f.x, y))
             drawCircle(year.firefly.copy(alpha = a), 1.7f, Offset(f.x, y))
         }
     }

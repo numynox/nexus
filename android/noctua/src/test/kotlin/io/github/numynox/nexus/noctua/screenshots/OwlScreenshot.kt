@@ -180,4 +180,21 @@ class OwlScreenshot {
     fun easterDayDark() = on(2027, 3, 28).let {
         shot(noon(it), ThemeMode.Dark, "61-owl-easter-day-dark", owlDay(it).copy(weather = Weather.Clear))
     }
+
+    @Test
+    fun ladybirdEarlySpringDayDark() = on(2027, 3, 20).let {
+        shot(noon(it), ThemeMode.Dark, "63-owl-ladybird-early-spring-day-dark", owlDay(it).copy(weather = Weather.Clear, snowLies = false, dayVisitor = Visitor.Ladybird))
+    }
+
+    @Test
+    fun mothNightLight() = on(2027, 7, 3).let {
+        shot(night(it), ThemeMode.Light, "64-owl-moth-night-light", owlDay(it).copy(weather = Weather.Clear, nightVisitor = Visitor.Moth))
+    }
+
+    /** A panel no taller than the scene, as on most phones under the app's bars: the clouds and the bauble must still be whole. */
+    @Test
+    @Config(qualifiers = "w360dp-h560dp-xxhdpi")
+    fun christmasSmallPhoneNightDark() = on(2026, 12, 24).let {
+        shot(night(it), ThemeMode.Dark, "65-owl-christmas-small-phone-night-dark", owlDay(it).copy(weather = Weather.Snow, snowLies = true, frost = false))
+    }
 }

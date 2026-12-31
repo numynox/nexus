@@ -9,8 +9,8 @@
  * follows the theme (see NightOwl.svelte's --owl-* variables).
  */
 
-import { branchWidth, branchY } from "./nightSky.ts";
-import { LEAF_SLOTS, mulberry32, type LeafSlot } from "./owlYear.ts";
+import { BRANCH_TIP_X, branchWidth, branchY } from "./nightSky.ts";
+import { LEAF_SLOTS, leafGrowth, mulberry32, type LeafSlot, type OwlDay } from "./owlYear.ts";
 
 export interface Shape {
   d: string;
@@ -61,8 +61,8 @@ export const SQUIRREL: Part[] = [
   {
     name: "tail",
     shapes: [
-      { d: "M -4 -4 C -30 -2 -38 -30 -24 -48 C -14 -60 6 -58 3 -44 C -2 -52 -14 -50 -16 -40 C -20 -26 -10 -15 -2 -13 Z", fill: "#a14e27" },
-      { d: "M -12 -44 C -18 -40 -20 -30 -14 -22", stroke: "#c97a45", width: 2, opacity: 0.6 },
+      { d: "M 0 -3 C -30 -2 -38 -30 -24 -48 C -14 -60 6 -58 3 -44 C -2 -52 -14 -50 -16 -40 C -20 -26 -10 -15 -2 -13 Z", fill: "#a14e27" },
+      { d: "M -19 -46 C -25.5 -38 -26 -25 -16 -13", stroke: "#c97a45", width: 2, opacity: 0.6 },
     ],
   },
   {
@@ -100,12 +100,12 @@ export const ROBIN: Part[] = [
     name: "bird",
     shapes: [
       { d: "M 7 -12 L 19 -7 L 17 -3 L 6 -7 Z", fill: "#6f5c45" },
-      { d: ellipse(0, -11, 10.5, 9.5), fill: "#86704f", stroke: "$rim", width: 1.2 },
-      { d: ellipse(-3.5, -9.5, 6.8, 7.4), fill: "#e8693a" },
+      { d: ellipse(0, -11, 10.5, 9.5), fill: "#86704f" },
+      { d: ellipse(-3.9, -9.6, 6.9, 7.6), fill: "#e8693a" },
       { d: ellipse(-1, -5, 5, 3.4), fill: "#f3e4d0" },
       { d: ellipse(-5, -20, 6.8), fill: "#86704f" },
       { d: ellipse(-7.2, -17.8, 4.8), fill: "#e8693a" },
-      { d: "M -11.6 -20.4 L -16.4 -19.2 L -11.6 -17.8 Z", fill: "#3a2e25" },
+      { d: "M -11.6 -20.4 L -16.4 -19.2 L -11.6 -17.8 Z", fill: "#6b5641" },
       { d: ellipse(-8, -21.2, 1.3), fill: "#141414" },
       { d: ellipse(-8.4, -21.6, 0.45), fill: "#ffffff" },
       { d: "M -2 -10 C 2 -14 8 -13 9 -8", stroke: "#6f5c45", width: 1.4 },
@@ -121,20 +121,21 @@ export const BLUE_TIT: Part[] = [
       { d: ellipse(0, -11, 10, 9), fill: "#f1cf3e" },
       { d: "M -2 -15 C 4 -19 10 -15 9 -8 C 5 -10 1 -12 -2 -15 Z", fill: "#7aa35a" },
       { d: "M 0 -14 C 4 -14 9 -11 9 -8", stroke: "#4c7fc4", width: 2.4 },
-      { d: "M -3 -12 L -3 -3", stroke: "#1f2a4a", width: 1.4 },
-      { d: ellipse(-5, -20, 6.6), fill: "#fbfbf6" },
-      { d: "M -11.6 -21 C -10 -27 1 -28 1.6 -21 C -3 -23 -8 -23 -11.6 -21 Z", fill: "#3f7fd0" },
-      { d: "M -11.4 -19.6 L -1 -19.6", stroke: "#1f2a4a", width: 1.3 },
+      { d: "M -5 -12.5 C -5.6 -9 -5.2 -6 -4 -3.8", stroke: "#1f2a4a", width: 1.2 },
+      { d: ellipse(-5, -20, 6.6), fill: "#fbfbf6", stroke: "$snowEdge", width: 0.6 },
+      { d: "M -11.5 -21 A 6.6 6.6 0 0 1 1.5 -21 C -3 -23 -8 -23 -11.5 -21 Z", fill: "#3f7fd0" },
+      { d: "M -10.6 -19.6 L 0.4 -19.6", stroke: "#1f2a4a", width: 1.3 },
       { d: "M -6 -14 C -3 -13 0 -14 1 -16", stroke: "#1f2a4a", width: 1.2 },
-      { d: "M -11.4 -18.4 L -14.6 -17.6 L -11.4 -16.8 Z", fill: "#2b2b2b" },
+      { d: "M -11.4 -18.4 L -14.6 -17.6 L -11.4 -16.8 Z", fill: "#5a6070" },
       { d: ellipse(-8, -19.6, 1.1), fill: "#141414" },
+      { d: ellipse(-8.35, -20, 0.45), fill: "#ffffff" },
       { d: "M -3 -2 L -4 1 M 2 -2 L 2 1", stroke: "#5a6070", width: 1.2 },
     ],
   },
 ];
 
-/** Crawls along the branch right of the owl, a little further each hour of the day. */
-export const snailX = (hour: number) => 236 + (hour / 24) * 70;
+/** Crawls along the branch right of the owl, a little further each hour of the day, always short of its tip. */
+export const snailX = (hour: number) => 240 + (hour / 24) * 56;
 const shellSpiral = (() => {
   let d = "";
   for (let t = 0; t <= 3.3 * Math.PI; t += 0.25) {
@@ -165,13 +166,24 @@ export const SNAIL: Part[] = [
   },
 ];
 
-/** On the upper leaf right of the owl, walking along it. */
-export const LADYBIRD_AT = { x: 304, y: 389, angle: -58 };
+/** The leaf the ladybird walks on, once it has grown big enough to carry it. */
+const LADYBIRD_LEAF = LEAF_SLOTS[2];
+/** Where the ladybird walks: on the upper leaf right of the owl; in early spring, before that leaf is out, along the bark left of the owl. */
+export function ladybirdPlace(day: OwlDay): { x: number; y: number; angle: number } {
+  const growth = leafGrowth(LADYBIRD_LEAF, day.dayOfYear);
+  if (day.leaves > LADYBIRD_LEAF.order && growth >= 0.75) {
+    const a = (LADYBIRD_LEAF.angle * Math.PI) / 180;
+    const at = slotAt(LADYBIRD_LEAF);
+    return { x: at.x + 11.5 * growth * Math.cos(a), y: at.y + 11.5 * growth * Math.sin(a), angle: LADYBIRD_LEAF.angle };
+  }
+  return { x: 70, y: branchY(70, 0), angle: -2.4 };
+}
 export const LADYBIRD: Part[] = [
   {
     name: "bug",
     shapes: [
       { d: ellipse(5.2, 0, 1.9), fill: "#1a1a1a" },
+      { d: `${ellipse(5.8, -1.1, 0.55)} ${ellipse(5.8, 1.1, 0.55)}`, fill: "#fbfbf6" },
       { d: ellipse(0.3, 0, 4.4, 4.2), fill: "#d8312b" },
       { d: "M -4 0 L 4.6 0", stroke: "#1a1a1a", width: 0.6 },
       { d: `${ellipse(-1.4, -2, 0.9)} ${ellipse(-1.4, 2, 0.9)} ${ellipse(1.8, -2.4, 0.7)} ${ellipse(1.8, 2.4, 0.7)}`, fill: "#1a1a1a" },
@@ -184,11 +196,17 @@ export const BUTTERFLY: Part[] = [
     name: "wings",
     shapes: [
       { d: "M 0 0 C -4 -12 -16 -14 -15 -5 C -14 1 -6 2 0 0 Z M 0 0 C 4 -12 16 -14 15 -5 C 14 1 6 2 0 0 Z", fill: "#f3df5d" },
-      { d: "M 0 0 C -3 6 -11 9 -11 3 C -10 0 -4 0 0 0 Z M 0 0 C 3 6 11 9 11 3 C 10 0 4 0 0 0 Z", fill: "#e9cf42" },
+      { d: "M 0 0 C -3 6 -10.5 9 -11 4 C -11.3 0.5 -5 0 0 0 Z M 0 0 C 3 6 10.5 9 11 4 C 11.3 0.5 5 0 0 0 Z", fill: "#e9cf42" },
       { d: `${ellipse(-8, -5, 1.2)} ${ellipse(8, -5, 1.2)}`, fill: "#e08a2c" },
     ],
   },
-  { name: "body", shapes: [{ d: "M 0 -4 L 0 4", stroke: "#5b5020", width: 1.6 }] },
+  {
+    name: "body",
+    shapes: [
+      { d: "M 0 -4 C -0.8 -7 -2 -8.6 -3.6 -9.4 M 0 -4 C 0.8 -7 2 -8.6 3.6 -9.4", stroke: "#8a7a3a", width: 0.7 },
+      { d: "M 0 -4 L 0 4", stroke: "#5b5020", width: 1.6 },
+    ],
+  },
 ];
 /** Where the butterfly wanders at [t] seconds, around the left of the owl. */
 export function butterflyAt(t: number): { x: number; y: number } {
@@ -197,9 +215,23 @@ export function butterflyAt(t: number): { x: number; y: number } {
 /** Where it settles when tapped: on the owl's head. */
 export const BUTTERFLY_REST = { x: 196, y: 236 };
 
+/** Drawn with its head towards +y: the way it flies as it circles the moon. */
 export const MOTH: Part[] = [
-  { name: "wings", shapes: [{ d: "M 0 0 L -7 -6 L -8 1 Z M 0 0 L 7 -6 L 8 1 Z", fill: "#d6c9ae" }] },
-  { name: "body", shapes: [{ d: ellipse(0, 0, 1.3, 3), fill: "#a89878" }] },
+  {
+    name: "wings",
+    shapes: [
+      { d: "M 0 0 C -4 1 -8.5 -1 -7.5 -4.5 C -6 -7 -1.5 -5 0 -2 Z M 0 0 C 4 1 8.5 -1 7.5 -4.5 C 6 -7 1.5 -5 0 -2 Z", fill: "#bfae8a", stroke: "#a08d68", width: 0.5 },
+      { d: "M 0 2.5 C -3 6 -10 7.5 -11 4.5 C -11 0 -5 -2.5 0 -1 Z M 0 2.5 C 3 6 10 7.5 11 4.5 C 11 0 5 -2.5 0 -1 Z", fill: "#d6c9ae", stroke: "#a08d68", width: 0.5 },
+      { d: `${ellipse(-6.6, 3, 1)} ${ellipse(6.6, 3, 1)}`, fill: "#8f7d5a" },
+    ],
+  },
+  {
+    name: "body",
+    shapes: [
+      { d: "M 0 3 L -2.4 6.6 M 0 3 L 2.4 6.6", stroke: "#a08d68", width: 0.6 },
+      { d: ellipse(0, 0, 1.4, 3.8), fill: "#8f7d5a" },
+    ],
+  },
 ];
 
 export const BAT: Part[] = [
@@ -214,7 +246,7 @@ export const BAT: Part[] = [
       },
     ],
   },
-  { name: "body", shapes: [{ d: ellipse(0, 1, 2.2), fill: "$bat" }] },
+  { name: "body", shapes: [{ d: "M -1.9 0 L -1.8 -3 L -0.2 -1.2 Z M 1.9 0 L 1.8 -3 L 0.2 -1.2 Z", fill: "$bat" }, { d: ellipse(0, 1.6, 2, 3), fill: "$bat" }] },
 ];
 /** A bat crossing the sky, [phase] of the way, from the right to beyond the left edge. */
 export function batAt(phase: number, y: number): { x: number; y: number } {
@@ -222,26 +254,31 @@ export function batAt(phase: number, y: number): { x: number; y: number } {
 }
 /** Where in its crossing a bat is when the scene appears, so it is in sight from the start. */
 export const BAT_START = 0.45;
-/** The one bat of a bat night, and Halloween's three: [y, scale, phase offset]. */
+/**
+ * The one bat of a bat night, and Halloween's three: [y, scale, phase offset].
+ * Low enough that the arc of their crossing stays below the panel's top.
+ */
 export const BATS: [number, number, number][] = [
-  [40, 1.3, 0],
-  [0, 1.05, 0.33],
-  [70, 0.9, 0.69],
+  [84, 1.3, 0],
+  [118, 1.05, 0.33],
+  [136, 0.9, 0.69],
 ];
 
-/** Below the branch right of the owl, between the branch and two threads to below. */
+/**
+ * Hangs below the branch right of the owl, by the first four of its threads
+ * (WEB_HELD); the rest end at its outer ring, as nothing is below to hold them.
+ */
+export const WEB_HELD = 4;
 export const WEB_CENTRE = { x: 270, y: 446 };
-export function webAnchors(bend = 0): [number, number][] {
-  return [
-    [244, branchY(244, bend) + 6],
-    [262, branchY(262, bend) + 5],
-    [286, branchY(286, bend) + 4],
-    [304, branchY(304, bend) + 4],
-    [298, 470],
-    [250, 470],
-    [238, 460],
-  ];
-}
+export const WEB_ANCHORS: [number, number][] = [
+  [244, underOf(244) - 1],
+  [262, underOf(262) - 1],
+  [286, underOf(286) - 1],
+  [304, underOf(304) - 1],
+  [298, 470],
+  [250, 470],
+  [238, 460],
+];
 
 // ── The season's things on the branch ─────────────────────────────────────
 
@@ -289,14 +326,20 @@ const SNOW_BUMPS = (() => {
   const random = mulberry32(505);
   return Array.from({ length: 92 }, () => 2.2 + random() * 2.6);
 })();
+/** How much of its height the snow keeps at [x]: it thins out towards the branch's tip. */
+const snowDepth = (x: number) => Math.max(0, Math.min(1, (BRANCH_TIP_X - x) / 30));
+/** How far things standing on the branch are raised when snow lies: they stand in it, not under it. */
+export const SNOW_LIFT = 2;
+/** Snow on the squirrel's tail, in the squirrel's units: it moves with the tail. */
+export const TAIL_SNOW = "M -25 -47 C -15 -61.5 6 -60.5 4 -46 C 1 -53 -3 -53.5 -8 -52.5 C -14 -52.5 -19 -50 -25 -47 Z";
 export function snowPath(bend: number): string {
   const top: string[] = [];
   const base: string[] = [];
   SNOW_BUMPS.forEach((bump, i) => {
     const x = -220 + i * 6;
     const t = topOf(x, bend);
-    top.push(`${x} ${n(t - bump - (x < 0 ? 1.5 : 0))}`);
-    base.push(`${x} ${n(t + 2)}`);
+    top.push(`${x} ${n(t - (bump + (x < 0 ? 1.5 : 0)) * snowDepth(x))}`);
+    base.push(`${x} ${n(t + 2 * snowDepth(x))}`);
   });
   return `M ${top.join(" L ")} L ${base.reverse().join(" L ")} Z`;
 }
@@ -312,8 +355,8 @@ export function frostPath(bend: number): string {
 }
 // ── Marked days ────────────────────────────────────────────────────────────
 
-/** Christmas: lights in loops under the branch, and a bauble on the twig. */
-export const LIGHT_XS = [-60, -10, 40, 90, 140, 190, 240, 290];
+/** Christmas: lights in loops under the branch, all along it for a wide panel, and a bauble on the twig. */
+export const LIGHT_XS = [-210, -160, -110, -60, -10, 40, 90, 140, 190, 240, 290];
 export const BULB_COLOURS = ["#ffcf5a", "#ff6b5a", "#7fd1ff", "#9ef08a"];
 export function lights(bend: number): { wire: string; bulbs: { x: number; y: number; colour: string }[] } {
   let wire = "";
@@ -347,12 +390,13 @@ export const BAUBLE: Shape[] = [
 /** Nikolaus: a boot on the branch left of the owl, with a candy cane in it. */
 export const BOOT_X = 74;
 export const BOOT: Shape[] = [
-  { d: "M 2.7 -27 C 2.7 -36.5 8.1 -40.5 10.8 -36.5 C 13.5 -32.4 10.8 -29.7 8.1 -32.4", stroke: "#fbfbf6", width: 3.2 },
-  { d: "M 5.4 -36.5 L 9.5 -33.8", stroke: "#d8312b", width: 2.2 },
+  { d: "M 2.5 -26 L 2.5 -36 A 4.5 4.5 0 0 1 11.5 -36 L 11.5 -34.5", stroke: "$snowEdge", width: 4.4 },
+  { d: "M 2.5 -26 L 2.5 -36 A 4.5 4.5 0 0 1 11.5 -36 L 11.5 -34.5", stroke: "#fbfbf6", width: 3.2 },
+  { d: "M 1.7 -29.2 L 3.3 -30.4 M 1.7 -33.2 L 3.3 -34.4 M 4.4 -38.6 L 3.3 -39.7 M 8 -39.6 L 8.4 -41.1 M 10.6 -37 L 12.1 -37.4", stroke: "#d8312b", width: 1.5 },
   { d: "M -8.1 0 L -8.1 -21.6 L 6.8 -21.6 L 6.8 -9.5 C 14.9 -9.5 18.9 -6.1 18.9 0 Z", fill: "#c8323c" },
-  { d: "M -10.5 -27 L 9.2 -27 C 11.1 -27 11.1 -19.7 9.2 -19.7 L -10.5 -19.7 C -12.4 -19.7 -12.4 -27 -10.5 -27 Z", fill: "#fbfbf6" },
-  { d: "M -8.1 -4 L 18.9 -4", stroke: "#8e1f28", width: 1.5 },
-  { d: ellipse(-11.3, -23.5, 3.5), fill: "#fbfbf6" },
+  { d: "M -10.5 -27 L 9.2 -27 C 11.1 -27 11.1 -19.7 9.2 -19.7 L -10.5 -19.7 C -12.4 -19.7 -12.4 -27 -10.5 -27 Z", fill: "#fbfbf6", stroke: "$snowEdge", width: 0.7 },
+  { d: "M -7.4 -0.8 L 18.2 -0.8", stroke: "#8e1f28", width: 1.5 },
+  { d: ellipse(-11.3, -23.5, 3.5), fill: "#fbfbf6", stroke: "$snowEdge", width: 0.7 },
 ];
 
 /** Easter: painted eggs on threads under the branch, [x, colour, pattern, thread length]. */
@@ -369,7 +413,7 @@ export function egg(colour: string, pattern: string, thread: number): Shape[] {
   return [
     { d: `M 0 0 L 0 ${thread}`, stroke: "$text", width: 0.7 },
     { d: ellipse(0, y, 4.6, 6), fill: colour },
-    { d: `M -4.4 ${y - 0.5} l 2.2 -1.8 l 2.2 1.8 l 2.2 -1.8 l 2.2 1.8`, stroke: pattern, width: 1.2 },
+    { d: `M -3.6 ${y - 0.5} l 1.8 -1.8 l 1.8 1.8 l 1.8 -1.8 l 1.8 1.8`, stroke: pattern, width: 1.2 },
     { d: `${ellipse(-1.6, y + 3, 0.9)} ${ellipse(1.8, y + 2.6, 0.9)}`, fill: pattern },
   ];
 }
@@ -387,10 +431,10 @@ export const PUMPKIN_FACE =
 
 /** New Year's Eve: bursts far off in the sky, [x, y, colour]. */
 export const BURSTS: [number, number, string][] = [
-  [70, 40, "#ffcf5a"],
-  [190, -20, "#ff7a8a"],
-  [130, 110, "#8fd3ff"],
-  [300, -60, "#b6f08a"],
+  [70, 44, "#ffcf5a"],
+  [196, 36, "#ff7a8a"],
+  [128, 112, "#8fd3ff"],
+  [322, 152, "#b6f08a"],
 ];
 export function burstRays(x: number, y: number): string {
   let d = "";
@@ -405,17 +449,17 @@ export function burstRays(x: number, y: number): string {
 
 /** A cloud, centred on the origin. */
 export const CLOUD = "M -34 10 C -46 10 -46 -7 -31 -7 C -31 -21 -13 -25 -5 -15 C 1 -30 27 -28 26 -9 C 41 -11 45 10 30 10 Z";
-/** [x, y, scale]: a few on a cloudy day, more and lower when it rains or snows. */
+/** [x, y, scale]: a few on a cloudy day, more when it rains or snows. All of each stays inside the scene, as far as it drifts. */
 export const CLOUDS_FAIR: [number, number, number][] = [
   [246, 96, 1.25],
   [96, 52, 0.9],
-  [178, 14, 0.75],
+  [178, 36, 0.75],
 ];
 export const CLOUDS_WET: [number, number, number][] = [
   [262, 84, 1.45],
-  [150, 40, 1.25],
-  [52, 72, 1.1],
-  [214, 18, 1.05],
+  [150, 48, 1.25],
+  [78, 84, 1.1],
+  [214, 36, 1.05],
 ];
 export const BOLT = "M 96 44 L 84 82 L 96 82 L 80 128";
 

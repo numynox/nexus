@@ -346,6 +346,21 @@ export const LEAF_SLOTS: LeafSlot[] = [
   { x: 284, below: true, angle: 88, size: 0.75, order: 0.92, jitter: 0.6, dark: true },
 ];
 
+/**
+ * Whether the leaf in [slot] is on the branch while [visitor] is there: out
+ * by the season, and not growing through the bird or the web that has its place.
+ */
+export function leafOut(slot: LeafSlot, day: OwlDay, visitor: Visitor | null): boolean {
+  if (day.leaves <= slot.order) return false;
+  if (visitor === "robin" || visitor === "bluetit") return slot.x !== 292;
+  if (visitor === "web") return !(slot.below && slot.x !== undefined && slot.x >= 262 && slot.x <= 284);
+  return true;
+}
+
+/** Whether the blossom at the branch's tip makes way for [visitor], which perches or passes there. */
+export const tipTaken = (visitor: Visitor | null) =>
+  visitor === "robin" || visitor === "bluetit" || visitor === "snail" || visitor === "ladybird";
+
 /** How big a leaf in [slot] is on [doy]: small in early spring, full from June. */
 export function leafGrowth(slot: LeafSlot, doy: number): number {
   return doy < 160 ? Math.max(0.4, Math.min(1, (doy - 85 - slot.order * 30) / 34)) : 1;
