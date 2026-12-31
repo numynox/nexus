@@ -332,6 +332,18 @@ val LeafSlots = listOf(
     LeafSlot(x = 284f, below = true, angle = 88f, size = 0.75f, order = 0.92f, jitter = 0.6f, dark = true),
 )
 
+/**
+ * Whether the leaf in [slot] is on the branch while [visitor] is there: out
+ * by the season, and not growing through the bird that perches there or the web's fork.
+ */
+fun leafOut(slot: LeafSlot, day: OwlDay, visitor: Visitor?): Boolean = day.leaves > slot.order && !(slot.below && slot.x > 250f && webShoot(day)) && when (visitor) {
+    Visitor.Robin, Visitor.BlueTit -> slot.x != 292f
+    else -> true
+}
+
+/** Whether the blossom at the branch's tip makes way for [visitor], which perches or passes there. */
+fun tipTaken(visitor: Visitor?) = visitor in setOf(Visitor.Robin, Visitor.BlueTit, Visitor.Snail, Visitor.Ladybird)
+
 /** How big a leaf in [slot] is on [doy]: small in early spring, full from June. */
 fun leafGrowth(slot: LeafSlot, doy: Int): Float =
     if (doy < 160) ((doy - 85 - slot.order * 30f) / 34f).coerceIn(0.4f, 1f) else 1f

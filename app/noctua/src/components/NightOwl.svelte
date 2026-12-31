@@ -34,8 +34,8 @@
     moonPhaseName,
     SKY_STARS,
   } from "../lib/nightSky";
-  import { frostPath, slotAt, SNOW_CAP, snailX, snowPath, TWIG_X } from "../lib/owlArt";
-  import { hex, LEAF_SLOTS, leafColor, leafGrowth, owlDayAt } from "../lib/owlYear";
+  import { frostPath, slotAt, SNOW_CAP, snailX, snowPath, sag, TWIG_X, WEB_CENTRE, WEB_SHOOT, webShoot } from "../lib/owlArt";
+  import { hex, LEAF_SLOTS, leafColor, leafGrowth, leafOut, owlDayAt } from "../lib/owlYear";
   import OwlBranchLife from "./owl/OwlBranchLife.svelte";
   import OwlFront from "./owl/OwlFront.svelte";
   import OwlSky from "./owl/OwlSky.svelte";
@@ -68,7 +68,7 @@
   /** The leaves on the branch today, and how they look. */
   const leaves = $derived(
     LEAF_SLOTS.map((slot) => ({
-      shown: day.leaves > slot.order,
+      shown: leafOut(slot, day, visitor),
       size: slot.size * leafGrowth(slot, day.dayOfYear),
       colour: hex(leafColor(day.dayOfYear + slot.jitter * 10, slot.dark)),
     })),
@@ -818,6 +818,16 @@
 
     <!-- The twig first, so the branch covers where it joins. -->
     <path bind:this={twigEl} fill="none" stroke="#6b4a2f" stroke-width="4.5" stroke-linecap="round" />
+    {#if webShoot(day)}
+      <path
+        d={WEB_SHOOT}
+        fill="none"
+        stroke="#6b4a2f"
+        stroke-width="3.6"
+        stroke-linecap="round"
+        style="transform: translateY(calc(var(--bend, 0) * {sag(WEB_CENTRE.x).toFixed(3)}px))"
+      />
+    {/if}
     <path bind:this={branchEl} fill="#6b4a2f" />
     <path bind:this={highlightEl} fill="none" stroke="#8a6446" stroke-opacity=".7" stroke-width="1.4" stroke-linecap="round" />
     {#each LEAF_SLOTS as slot, i (i)}
@@ -973,8 +983,8 @@
     --owl-flake: color-mix(in oklab, #c9d6e8 50%, var(--color-base-content));
     --owl-wind: color-mix(in oklab, var(--color-base-content) 24%, transparent);
     --owl-bolt: color-mix(in oklab, #ffe680 75%, var(--color-base-content));
-    --owl-firefly: color-mix(in oklab, #d8f060 70%, var(--color-base-content));
-    --owl-bat: color-mix(in oklab, #2b2740 85%, var(--color-base-content));
+    --owl-firefly: color-mix(in oklab, #c4e032 85%, var(--color-base-content));
+    --owl-bat: color-mix(in oklab, #2b2740 72%, var(--color-base-content));
     --owl-web: color-mix(in oklab, var(--color-base-content) 40%, transparent);
     --owl-trail: color-mix(in oklab, var(--color-base-content) 22%, transparent);
     --owl-petal: #fdf0f4;

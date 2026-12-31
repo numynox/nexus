@@ -73,7 +73,7 @@ class OwlMotion internal constructor(private val scope: CoroutineScope, val redu
 
     /** Tapped [kind]: it plays its little scene, by the owl's clock — which stands still with animations off. */
     fun react(kind: String) {
-        if (!reduced) reaction = Reaction(kind, time)
+        if (!reduced) reaction = Reaction(kind, time, reaction.spider(time))
     }
 
     /** Scene units of sky above the scene's top edge, set by the drawing. */

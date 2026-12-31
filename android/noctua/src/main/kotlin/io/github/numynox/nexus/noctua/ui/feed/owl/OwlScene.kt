@@ -145,8 +145,8 @@ private fun yearColors(background: Color, content: Color) = YearColors(
     flake = lerp(content, Color(0xFFC9D6E8), 0.5f),
     wind = content.copy(alpha = 0.24f),
     bolt = lerp(content, Color(0xFFFFE680), 0.75f),
-    firefly = lerp(content, Color(0xFFD8F060), 0.7f),
-    bat = lerp(content, Color(0xFF2B2740), 0.85f),
+    firefly = lerp(content, Color(0xFFC4E032), 0.85f),
+    bat = lerp(content, Color(0xFF2B2740), 0.72f),
     web = content.copy(alpha = 0.4f),
     trail = content.copy(alpha = 0.22f),
     petal = Color(0xFFFDF0F4),
@@ -266,7 +266,7 @@ fun OwlScene(motion: OwlMotion, sky: SkyContent, pull: () -> Float, modifier: Mo
             }
             drawFogBehind(day, colors, time)
             val bend = motion.bend.value + 7f * pull().coerceIn(0f, 1f)
-            drawBranch(bend, day, time)
+            drawBranch(bend, day, sky.night, time)
             drawSnowOnBranch(day, bend, colors)
             drawBranchLife(day, sky.night, sky.hour, bend, colors, time, motion.reaction)
             drawOwl(motion, pull(), colors, measurer, day)
@@ -324,8 +324,10 @@ private fun DrawScope.drawShootingStar(star: ShootingStar, time: Float, colors: 
     drawCircle(colors.star.copy(alpha = alpha), 1.8f, head)
 }
 
+private val WebShootPath: Path by lazy { svg(WebShoot) }
+
 /** The branch as a filled shape: thick where it comes in, tapering to a rounded tip, with a lighter upper edge. */
-private fun DrawScope.drawBranch(bend: Float, day: OwlDay, time: Float) {
+private fun DrawScope.drawBranch(bend: Float, day: OwlDay, night: Boolean, time: Float) {
     val outline = Path()
     val steps = 48
     val xs = List(steps + 1) { BranchStartX + (BranchTipX - BranchStartX) * it / steps }
@@ -346,6 +348,9 @@ private fun DrawScope.drawBranch(bend: Float, day: OwlDay, time: Float) {
         quadraticTo(TwigX - 8f, joinY + 14f, twigEnd.x, twigEnd.y)
     }
     drawPath(twig, OwlColors.Bark, style = Stroke(4.5f, cap = StrokeCap.Round))
+    if (webShoot(day)) {
+        withTransform({ translate(0f, sag(WebCentreX) * bend) }) { drawPath(WebShootPath, OwlColors.Bark, style = Stroke(3.6f, cap = StrokeCap.Round)) }
+    }
     drawPath(outline, OwlColors.Bark)
     val highlight = Path()
     xs.filter { it > -200f && it < BranchTipX - 12f }.forEachIndexed { i, x ->
@@ -354,7 +359,7 @@ private fun DrawScope.drawBranch(bend: Float, day: OwlDay, time: Float) {
     }
     drawPath(highlight, OwlColors.BarkLight.copy(alpha = 0.7f), style = Stroke(1.4f, cap = StrokeCap.Round))
 
-    drawSeasonLeaves(day, bend, time) { at, angle, size, colour -> drawLeaf(at, angle, size, colour) }
+    drawSeasonLeaves(day, night, bend, time) { at, angle, size, colour -> drawLeaf(at, angle, size, colour) }
 }
 
 /** A leaf on a short stalk that starts inside the bark, so it grows out of the wood rather than floating beside it. */

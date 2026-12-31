@@ -56,6 +56,20 @@ and bats. St Martin, Advent, Rosenmontag and a birthday were dropped.
   Falling things start just above the panel. Colours mix the theme's
   background and text, the way the moon and stars already do. On light
   themes, snow gets a blue-grey edge so it does not vanish on white.
+  *2026-12-31:* that covered only the weather. Clouds, bats, two of the four
+  New Year bursts and the bauble were still cut off. On most phones, and on the
+  web, there is nothing above the 360×470 scene, so **everything that is not
+  weather must fit inside the scene itself** (`nothingInTheSkyIsCutOff` in both
+  test suites). The bauble is the exception: it hangs a little below the scene,
+  and Android's clip leaves the spacer under it free for that.
+- **Visitors need something to stand on.** The ladybird sits on its leaf
+  only once the leaf is grown, and on the bark before that. Leaves, blossom
+  and acorns make way for whoever is in their place.
+  The spider's web is strung in a fork, never hung from one side: a bare shoot
+  under the branch comes with it, day and night, on the days that have a web.
+  Its spider hides under the bark, sits in the middle for a few seconds in
+  every 40, and hurries there on a tap. Where it is follows from the time and
+  the last tap alone (`spiderAt`), so both clients and the tests agree.
 - **Every visitor and marked thing has a tap.** For example, the squirrel
   flees and peeks back, the snail hides in its shell, the butterfly settles
   on the owl's head, and the bauble swings. With animations off, the scene

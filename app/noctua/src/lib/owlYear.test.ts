@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { easterSunday, hex, leafColor, markedDay, mulberry32, owlDate, owlDay, season } from "./owlYear.ts";
+import { BATS, batAt, BURSTS, CLOUDS_FAIR, CLOUDS_WET, ladybirdPlace, slotAt } from "./owlArt.ts";
+import { branchY } from "./nightSky.ts";
+import { spiderAt } from "./owlSpider.ts";
+import { easterSunday, hex, LEAF_SLOTS, leafColor, leafGrowth, leafOut, markedDay, mulberry32, owlDate, owlDay, season } from "./owlYear.ts";
 
 test("mulberry32 gives the same numbers as the Android app's", () => {
   const random = mulberry32(20261129);
@@ -132,4 +135,48 @@ test("the branch through the year", () => {
   assert.equal(hex(leafColor(200, false)), "#5b8a3f");
   assert.equal(hex(leafColor(290, false)), "#e0a22d");
   assert.equal(hex(leafColor(100, true)), "#86a753");
+});
+
+// The panel shows no more than the scene itself, so nothing in the sky may reach past it.
+test("nothing in the sky is cut off", () => {
+  for (const [x, y, s] of [...CLOUDS_FAIR, ...CLOUDS_WET]) {
+    // The cloud reaches 43 left, 42 right and 25 up of its middle, and drifts by -22 to 14.
+    assert.ok(y - 25 * s > 5, `cloud at ${x}, ${y}: top`);
+    assert.ok(x - 43 * s - 22 > 0 && x + 42 * s + 14 < 360, `cloud at ${x}, ${y}: sides`);
+  }
+  for (const [x, y] of BURSTS) assert.ok(y - 26 > 5 && x - 26 > 0 && x + 26 < 360, `burst at ${x}, ${y}`);
+  for (const [y, scale] of BATS) for (let p = 0; p <= 1; p += 0.01) assert.ok(batAt(p, y).y - 5 * scale > 5, `bat at ${y}`);
+});
+
+test("the ladybird always has something to walk on, March to October", () => {
+  const leaf = LEAF_SLOTS[2];
+  for (let doy = 60; doy <= 304; doy++) {
+    const date = new Date(Date.UTC(2027, 0, doy));
+    const day = owlDay(2027, date.getUTCMonth() + 1, date.getUTCDate());
+    const at = ladybirdPlace(day);
+    if (at.x < 180) {
+      assert.equal(at.y, branchY(at.x, 0));
+    } else {
+      assert.ok(leafOut(leaf, day, "ladybird"), `no leaf on day ${doy}`);
+      // Its head, 2 on in its walk and 7 before its middle, is still on the blade.
+      const from = slotAt(leaf);
+      assert.ok(Math.hypot(at.x - from.x, at.y - from.y) + 9 < 20 * leaf.size * 1.35 * leafGrowth(leaf, doy), `off its leaf on day ${doy}`);
+    }
+  }
+});
+
+test("the spider never jumps, and comes to the middle after every tap", () => {
+  const frame = 1 / 60;
+  const calm = (step: (t: number) => number, until: number) => {
+    for (let t = 0; t < until; t += frame) assert.ok(Math.abs(step(t + frame) - step(t)) < 0.03, `jump at ${t}`);
+  };
+  calm((t) => spiderAt(t).out, 90);
+  // Tapped at any point of its rounds, and again while it is still about.
+  for (let at = 0; at < 40; at += 0.5) {
+    const from = spiderAt(at);
+    assert.deepEqual(spiderAt(0, 0, from), from);
+    calm((t) => spiderAt(0, t, from).out, 50);
+    assert.equal(spiderAt(0, 2, from).out, 1);
+    assert.equal(spiderAt(0, 7, from).out, 0);
+  }
 });

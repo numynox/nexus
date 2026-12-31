@@ -1,18 +1,33 @@
 package io.github.numynox.nexus.noctua.ui
 
+import io.github.numynox.nexus.noctua.ui.feed.owl.Bats
+import io.github.numynox.nexus.noctua.ui.feed.owl.Bursts
+import io.github.numynox.nexus.noctua.ui.feed.owl.CloudsFair
+import io.github.numynox.nexus.noctua.ui.feed.owl.CloudsWet
+import io.github.numynox.nexus.noctua.ui.feed.owl.LeafSlots
 import io.github.numynox.nexus.noctua.ui.feed.owl.Marked
 import io.github.numynox.nexus.noctua.ui.feed.owl.Mulberry32
 import io.github.numynox.nexus.noctua.ui.feed.owl.Visitor
 import io.github.numynox.nexus.noctua.ui.feed.owl.Weather
+import io.github.numynox.nexus.noctua.ui.feed.owl.batY
+import io.github.numynox.nexus.noctua.ui.feed.owl.branchY
 import io.github.numynox.nexus.noctua.ui.feed.owl.easterSunday
+import io.github.numynox.nexus.noctua.ui.feed.owl.ladybirdPlace
 import io.github.numynox.nexus.noctua.ui.feed.owl.leafColor
+import io.github.numynox.nexus.noctua.ui.feed.owl.leafGrowth
+import io.github.numynox.nexus.noctua.ui.feed.owl.spiderAt
+import io.github.numynox.nexus.noctua.ui.feed.owl.leafOut
 import io.github.numynox.nexus.noctua.ui.feed.owl.markedDay
 import io.github.numynox.nexus.noctua.ui.feed.owl.owlDate
 import io.github.numynox.nexus.noctua.ui.feed.owl.owlDay
 import io.github.numynox.nexus.noctua.ui.feed.owl.season
+import io.github.numynox.nexus.noctua.ui.feed.owl.slotX
+import io.github.numynox.nexus.noctua.ui.feed.owl.slotY
 import java.time.Instant
 import java.time.LocalDate
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -144,5 +159,52 @@ class OwlYearTest {
         assertEquals(0x5B8A3F, leafColor(200f, false))
         assertEquals(0xE0A22D, leafColor(290f, false))
         assertEquals(0x86A753, leafColor(100f, true))
+    }
+
+    /** The panel may show no more than the scene itself (SceneFrame.above is 0 on most phones), so nothing in the sky may reach past it. */
+    @Test
+    fun nothingInTheSkyIsCutOff() {
+        for ((x, y, s) in CloudsFair + CloudsWet) {
+            // The cloud reaches 43 left, 42 right and 25 up of its middle, and drifts by -22 to 14.
+            assertTrue("cloud at $x, $y: top", y - 25f * s > 5f)
+            assertTrue("cloud at $x, $y: sides", x - 43f * s - 22f > 0f && x + 42f * s + 14f < 360f)
+        }
+        for ((x, y, _) in Bursts) assertTrue("burst at $x, $y", y - 26f > 5f && x - 26f > 0f && x + 26f < 360f)
+        for ((y, scale, _) in Bats) for (p in 0..100) assertTrue("bat at $y", batY(p / 100f, y) - 5f * scale > 5f)
+    }
+
+    /** From its first days in March to the last in October, the ladybird walks on its leaf or on the bark, never in the air. */
+    @Test
+    fun theLadybirdAlwaysHasSomethingToWalkOn() {
+        val leaf = LeafSlots[2]
+        for (doy in 60..304) {
+            val day = owlDay(LocalDate.ofYearDay(2027, doy))
+            val at = ladybirdPlace(day)
+            if (at.x < 180f) {
+                assertEquals(branchY(at.x, 0f), at.y)
+            } else {
+                assertTrue("no leaf on day $doy", leafOut(leaf, day, Visitor.Ladybird))
+                // Its head, 2 on in its walk and 7 before its middle, is still on the blade.
+                val along = hypot(at.x - slotX(leaf), at.y - slotY(leaf, 0f)) + 9f
+                assertTrue("off its leaf on day $doy", along < 20f * leaf.size * 1.35f * leafGrowth(leaf, doy))
+            }
+        }
+    }
+
+    @Test
+    fun theSpiderNeverJumpsAndComesAfterEveryTap() {
+        val frame = 1f / 60f
+        fun calm(until: Float, step: (Float) -> Float) {
+            for (i in 0 until (until / frame).toInt()) assertTrue("jump at ${i * frame}", abs(step((i + 1) * frame) - step(i * frame)) < 0.03f)
+        }
+        calm(90f) { spiderAt(it).out }
+        // Tapped at any point of its rounds, and again while it is still about.
+        for (i in 0 until 80) {
+            val from = spiderAt(i * 0.5f)
+            assertEquals(from, spiderAt(0f, 0f, from))
+            calm(50f) { spiderAt(0f, it, from).out }
+            assertEquals(1f, spiderAt(0f, 2f, from).out)
+            assertEquals(0f, spiderAt(0f, 7f, from).out)
+        }
     }
 }

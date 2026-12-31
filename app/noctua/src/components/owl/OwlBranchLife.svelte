@@ -7,7 +7,7 @@
   app's drawBranchLife draws the same.
 -->
 <script lang="ts">
-  import { branchY } from "../../lib/nightSky";
+  import { untrack } from "svelte";
   import {
     ACORN,
     ACORN_XS,
@@ -21,7 +21,7 @@
     EGGS,
     flower,
     LADYBIRD,
-    LADYBIRD_AT,
+    ladybirdPlace,
     LEAF_POSITIONS,
     lights,
     PUMPKIN,
@@ -29,18 +29,23 @@
     PUMPKIN_X,
     ROBIN,
     sag,
+    SNOW_LIFT,
     SNAIL,
     snailX,
     SQUIRREL,
     SQUIRREL_X,
+    TAIL_SNOW,
     TWIG_X,
     twigEnd,
     topOf,
     underOf,
     WEB_CENTRE,
-    webAnchors,
+    WEB_ANCHORS,
+    webPath,
+    webShoot,
   } from "../../lib/owlArt";
-  import { isWinter, LEAF_SLOTS, season, type OwlDay } from "../../lib/owlYear";
+  import { keyframes, SPIDER_BODY, SPIDER_HOME, SPIDER_LEGS, spiderAt, stride } from "../../lib/owlSpider";
+  import { isWinter, LEAF_SLOTS, season, tipTaken, type OwlDay } from "../../lib/owlYear";
   import OwlShapes from "./OwlShapes.svelte";
 
   interface Props {
@@ -63,17 +68,30 @@
   const acts = (kind: string) => reaction?.kind === kind;
 
   const end = twigEnd();
-  const flowers = $derived(s.blossom > 0 ? blossoms().filter((_, i, all) => i / all.length < s.blossom + 0.15) : []);
+  const flowers = $derived(s.blossom > 0 ? blossoms().map((at, i) => ({ at, i })).filter(({ i }, _, all) => i / all.length < s.blossom + 0.15 && !((i === 3 || i === 4) && tipTaken(visitor))) : []);
   const string = $derived(day.marked === "christmas" ? lights(0) : null);
-  const anchors = webAnchors(0);
-  const webPath = $derived.by(() => {
-    const { x: cx, y: cy } = WEB_CENTRE;
-    const rays = anchors.map(([ax, ay]) => `M ${cx} ${cy} L ${ax.toFixed(1)} ${ay.toFixed(1)}`).join(" ");
-    const rings = [1, 2, 3, 4]
-      .map((k) => "M " + anchors.map(([ax, ay]) => `${(cx + ((ax - cx) * k) / 5).toFixed(1)} ${(cy + ((ay - cy) * k) / 5).toFixed(1)}`).join(" L ") + " Z")
-      .join(" ");
-    return `${rays} ${rings}`;
+  const ladybird = $derived(ladybirdPlace(day));
+  const lift = $derived(day.snowLies ? SNOW_LIFT : 0);
+  /** How far the web's middle is off its place while it quivers after a tap; the threads stay tied to the wood. */
+  let quiver = $state(0);
+  /** The web's spider, on its rounds or answering the last tap. */
+  let spider = $state.raw(SPIDER_HOME);
+  const tapped = $derived(keyOf("web"));
+  $effect(() => {
+    if (reduced || visitor !== "web") return;
+    const from = untrack(() => spider);
+    const start = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const t = Math.max(0, now - start) / 1000;
+      quiver = tapped ? keyframes(t / 1.4, [[0, 0], [0.15, 5], [0.35, -4], [0.6, 2], [1, 0]]) : 0;
+      const next = spiderAt(t, tapped ? t : null, from);
+      if (next.out !== spider.out || next.angle !== spider.angle) spider = next;
+      frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
   });
+  const webY = $derived(WEB_CENTRE.y + quiver);
+  const threads = $derived(visitor === "web" ? webPath(webY) : "");
   const snailAt = $derived(snailX(hour));
   /** In winter the web is rimed with frost instead of dew. */
   const frosted = $derived(isWinter(day.month));
@@ -87,9 +105,9 @@
 </defs>
 
 <g class="owl-branch-life" class:still={reduced}>
-  <!-- Buds, before the leaves -->
+  <!-- Buds, each until its leaf is out -->
   {#if s.buds > 0 && day.leaves < 0.3}
-    {#each LEAF_SLOTS.filter((slot) => slot.order <= 0.7) as slot, i (i)}
+    {#each LEAF_SLOTS.filter((slot) => slot.order <= 0.7 && day.leaves <= slot.order) as slot, i (i)}
       {@const at = LEAF_POSITIONS[LEAF_SLOTS.indexOf(slot)]}
       <g style={ride(slot.twig ? TWIG_X : at.x)}>
         <ellipse
@@ -104,7 +122,7 @@
     {/each}
   {/if}
 
-  {#each flowers as [x, y, size], i (i)}
+  {#each flowers as { at: [x, y, size], i } (i)}
     <g style={ride(i < 3 ? TWIG_X : x)}>
       <g transform="translate({x} {y}) scale({(size * (0.6 + 0.4 * s.blossom)).toFixed(2)})">
         <OwlShapes shapes={flower(i * 23)} />
@@ -113,38 +131,51 @@
   {/each}
 
   {#if s.acorns && !day.marked}
-    {#each ACORN_XS as x (x)}
+    {#each webShoot(day) ? [] : ACORN_XS as x (x)}
       <g style={ride(x)}><g transform="translate({x} {underOf(x) - 1})"><OwlShapes shapes={ACORN} /></g></g>
     {/each}
   {/if}
 
   {#if visitor === "web"}
-    {#key keyOf("web")}
-      <g style={ride(270)} data-tap="web">
-        <g class:wobble={acts("web")} style="transform-origin:{WEB_CENTRE.x}px {branchY(WEB_CENTRE.x, 0)}px">
-          <path
-            d={webPath}
-            stroke={frosted ? "var(--owl-snow)" : "var(--owl-web)"}
-            stroke-opacity={frosted ? 0.85 : 1}
-            stroke-width={frosted ? 0.9 : 0.6}
-            fill="none"
+    <g style={ride(WEB_CENTRE.x)} data-tap="web">
+      <!-- An icy edge first, or white frost would vanish on a light theme. -->
+      {#if frosted}<path d={threads} stroke="var(--owl-snow-edge)" stroke-width="1.6" stroke-linejoin="round" fill="none" />{/if}
+      <path
+        d={threads}
+        stroke={frosted ? "var(--owl-snow)" : "var(--owl-web)"}
+        stroke-opacity={frosted ? 0.85 : 1}
+        stroke-width={frosted ? 0.9 : 0.6}
+        fill="none"
+      />
+      {#each WEB_ANCHORS as [ax, ay], i (i)}
+        {#each [0.38, 0.74] as f, j (j)}
+          <circle
+            class="glint"
+            style="animation-delay:-{(i * 0.7 + j).toFixed(1)}s"
+            cx={WEB_CENTRE.x + (ax - WEB_CENTRE.x) * f}
+            cy={webY + (ay - webY) * f}
+            r={frosted ? 1.3 : 1}
+            fill={frosted ? "var(--owl-snow)" : "var(--owl-star)"}
+            stroke={frosted ? "var(--owl-snow-edge)" : "none"}
+            stroke-width=".5"
           />
-          {#each anchors as [ax, ay], i (i)}
-            {#each [0.4, 0.8] as f, j (j)}
-              <circle
-                class="glint"
-                style="animation-delay:-{(i * 0.7 + j).toFixed(1)}s"
-                cx={WEB_CENTRE.x + (ax - WEB_CENTRE.x) * f}
-                cy={WEB_CENTRE.y + (ay - WEB_CENTRE.y) * f}
-                r={frosted ? 1.3 : 1}
-                fill={frosted ? "var(--owl-snow)" : "var(--owl-star)"}
-              />
-            {/each}
+        {/each}
+      {/each}
+      {#if spider.out > 0}
+        {@const [hx, hy] = WEB_ANCHORS[0]}
+        <!-- Out from under the bark, rather than there at once. -->
+        <g
+          transform="translate({(hx + (WEB_CENTRE.x - hx) * spider.out).toFixed(2)} {(hy + (webY - hy) * spider.out).toFixed(2)}) rotate({spider.angle.toFixed(1)})"
+          opacity={Math.min(1, spider.out * 8)}
+        >
+          {#each SPIDER_LEGS as legs, i (i)}
+            <g transform="rotate({((i === 0 ? 1 : -1) * stride(spider.out)).toFixed(1)})"><OwlShapes shapes={[legs]} /></g>
           {/each}
-          <circle cx={WEB_CENTRE.x} cy={WEB_CENTRE.y - 4} r="22" fill="transparent" />
+          <OwlShapes shapes={SPIDER_BODY} />
         </g>
-      </g>
-    {/key}
+      {/if}
+      <circle cx={WEB_CENTRE.x} cy={WEB_CENTRE.y - 4} r="22" fill="transparent" />
+    </g>
   {/if}
 
   <!-- Marked days -->
@@ -159,6 +190,7 @@
             style="animation-delay:{acts('lights') ? (i * 0.07).toFixed(2) : `-${((i * 0.37) % 2.4).toFixed(2)}`}s"
           >
             <circle cx={bulb.x} cy={bulb.y} r="6" fill={bulb.colour} opacity=".25" />
+            <path d="M {bulb.x} {bulb.y - 3.6} v 1.2" stroke="#3b4a36" stroke-width="2.4" stroke-linecap="round" />
             <ellipse cx={bulb.x} cy={bulb.y} rx="2" ry="2.8" fill={bulb.colour} />
           </g>
         {/each}
@@ -192,7 +224,7 @@
   {#if day.marked === "nikolaus"}
     {#key keyOf("boot")}
       <g style={ride(BOOT_X)} data-tap="boot">
-        <g transform="translate({BOOT_X} {topOf(BOOT_X) + 0.8})">
+        <g transform="translate({BOOT_X} {topOf(BOOT_X) + 0.8 - lift})">
           <g class:wobble-boot={acts("boot")}><OwlShapes shapes={BOOT} /><circle cx="3" cy="-16" r="18" fill="transparent" /></g>
         </g>
       </g>
@@ -217,18 +249,18 @@
   {#if visitor === "squirrel"}
     {#key keyOf("squirrel")}
       <g style={ride(SQUIRREL_X)} data-tap="squirrel">
-        <g transform="translate({SQUIRREL_X} {topOf(SQUIRREL_X) + 1})">
+        <g transform="translate({SQUIRREL_X} {topOf(SQUIRREL_X) + 1 - lift})">
           <g class:flee={acts("squirrel")}>
-            <g class="tail"><OwlShapes shapes={SQUIRREL[0].shapes} /></g>
+            <g class="tail">
+              <OwlShapes shapes={SQUIRREL[0].shapes} />
+              {#if day.snowLies}<path d={TAIL_SNOW} fill="var(--owl-snow)" stroke="var(--owl-snow-edge)" stroke-width=".6" />{/if}
+            </g>
             <OwlShapes shapes={SQUIRREL[1].shapes} />
             <g class="nibble">
               <OwlShapes shapes={SQUIRREL[2].shapes} />
               {#if day.dayOfYear >= 245}<OwlShapes shapes={SQUIRREL[3].shapes} />{/if}
             </g>
             <OwlShapes shapes={SQUIRREL[4].shapes} />
-            {#if day.snowLies}
-              <path d="M -26 -48 C -22 -56 -8 -58 0 -52 C -8 -53 -18 -52 -26 -48 Z" fill="var(--owl-snow)" stroke="var(--owl-snow-edge)" stroke-width=".6" />
-            {/if}
             <rect x="-30" y="-58" width="54" height="60" fill="transparent" />
           </g>
         </g>
@@ -239,7 +271,7 @@
   {#if visitor === "robin" || visitor === "bluetit"}
     {#key keyOf(visitor)}
       <g style={ride(BIRD_X)} data-tap={visitor}>
-        <g transform="translate({BIRD_X} {topOf(BIRD_X) + 0.5})">
+        <g transform="translate({BIRD_X} {topOf(BIRD_X) + 0.5 - lift})">
           <g class:flutter={acts(visitor)}>
             <g class="hop">
               <OwlShapes shapes={(visitor === "robin" ? ROBIN : BLUE_TIT)[0].shapes} />
@@ -267,7 +299,7 @@
         >
           <g class="crawl">
             <g class:hide={acts("snail")}><OwlShapes shapes={SNAIL[0].shapes} /></g>
-            <OwlShapes shapes={SNAIL[1].shapes} />
+            <g class:sink={acts("snail")}><OwlShapes shapes={SNAIL[1].shapes} /></g>
             <rect x="-16" y="-20" width="36" height="22" fill="transparent" />
           </g>
         </g>
@@ -277,8 +309,8 @@
 
   {#if visitor === "ladybird"}
     {#key keyOf("ladybird")}
-      <g style={ride(LADYBIRD_AT.x)} data-tap="ladybird">
-        <g transform="translate({LADYBIRD_AT.x} {LADYBIRD_AT.y}) rotate({LADYBIRD_AT.angle})">
+      <g style={ride(ladybird.x)} data-tap="ladybird">
+        <g transform="translate({ladybird.x.toFixed(1)} {ladybird.y.toFixed(1)}) rotate({ladybird.angle})">
           <g class:fly={acts("ladybird")}>
             <g class="walk"><OwlShapes shapes={LADYBIRD[0].shapes} /></g>
             <circle r="12" fill="transparent" />
@@ -303,7 +335,7 @@
     animation: bulb 2.4s ease-in-out infinite;
   }
   @keyframes bulb {
-    50% { opacity: 0.35; }
+    50% { opacity: 0.5; }
   }
   .bulb.chase {
     animation: chase 0.5s ease-in-out 1;
@@ -329,14 +361,6 @@
     50% { transform: rotate(7deg); }
     70% { transform: rotate(-3deg); }
     100% { transform: rotate(0); }
-  }
-  .wobble {
-    animation: wobble 1.4s ease-out 1;
-  }
-  @keyframes wobble {
-    15% { transform: scaleY(1.12); }
-    35% { transform: scaleY(0.92); }
-    60% { transform: scaleY(1.04); }
   }
   .wobble-boot {
     transform-box: fill-box;
@@ -378,9 +402,10 @@
     animation: flee 3.8s ease-in-out 1;
   }
   @keyframes flee {
-    10% { transform: translateX(-110px); opacity: 1; }
-    11%, 57% { transform: translateX(-110px); opacity: 0; }
-    58% { transform: translateX(-110px); opacity: 1; }
+    /* Out of sight before it stops: on a wide panel it is still on the branch there. */
+    7% { opacity: 1; }
+    10%, 58% { transform: translateX(-110px); opacity: 0; }
+    63% { opacity: 1; }
     68%, 89% { transform: translateX(-40px); }
     100% { transform: translateX(0); }
   }
@@ -388,7 +413,7 @@
     animation: hop 4.6s ease-in-out infinite;
   }
   @keyframes hop {
-    0%, 55%, 70%, 100% { transform: translate(0, 0); }
+    0%, 55%, 100% { transform: translate(0, 0); }
     60% { transform: translate(-5px, -9px); }
     65% { transform: translate(-10px, 0); }
     80% { transform: translate(-10px, 0); }
@@ -413,18 +438,24 @@
   @keyframes hide {
     10%, 90% { opacity: 0; transform: translateX(-6px); }
   }
+  .sink {
+    animation: sink 3s ease-in-out 1;
+  }
+  @keyframes sink {
+    10%, 90% { transform: translateY(2.4px); }
+  }
   .walk {
     animation: walk 6s ease-in-out infinite alternate;
   }
   @keyframes walk {
-    from { transform: translateX(-3px); }
-    to { transform: translateX(5px); }
+    from { transform: translateX(-2px); }
+    to { transform: translateX(2px); }
   }
   .fly {
     animation: fly 2s ease-in-out 1;
   }
   @keyframes fly {
-    50% { transform: translate(-30px, 10px); }
+    50% { transform: translate(30px, -14px); }
   }
   .still :global(*),
   .still {

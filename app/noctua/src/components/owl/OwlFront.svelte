@@ -53,6 +53,10 @@
     <stop offset="0" stop-color="var(--owl-fog)" stop-opacity="1" />
     <stop offset="1" stop-color="var(--owl-fog)" stop-opacity="0" />
   </radialGradient>
+  <radialGradient id="{uid}-firefly">
+    <stop offset="0" stop-color="var(--owl-firefly)" stop-opacity=".6" />
+    <stop offset="1" stop-color="var(--owl-firefly)" stop-opacity="0" />
+  </radialGradient>
   <linearGradient id="{uid}-fx" x1="0" x2="1" y1="0" y2="0">
     <stop offset="0" stop-color="#000" /><stop offset=".1" stop-color="#fff" />
     <stop offset=".9" stop-color="#fff" /><stop offset="1" stop-color="#000" />
@@ -133,7 +137,7 @@
             <g transform="translate({fly.x.toFixed(0)} {fly.y.toFixed(0)})">
               <g class="drift" style="animation-duration:{fly.drift.toFixed(1)}s;animation-delay:-{(fly.phase * fly.drift).toFixed(2)}s">
                 <g class="glow" style="animation-duration:{fly.blink.toFixed(1)}s;animation-delay:-{(fly.phase * fly.blink).toFixed(2)}s">
-                  <circle r="7" fill="var(--owl-firefly)" opacity=".22" />
+                  <circle r="9" fill="url(#{uid}-firefly)" />
                   <circle r="1.7" fill="var(--owl-firefly)" />
                 </g>
                 <circle r="16" fill="transparent" />

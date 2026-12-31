@@ -3,8 +3,9 @@
   clouds and fog, a far storm, New Year's fireworks, and the visitors that
   fly — a bat crossing, a moth round the moon. lib/owlYear.ts says what
   comes when; the Android app's drawWeatherBack and drawSkyVisitors draw the
-  same. Everything fades out towards the panel's edges ([view]), so no box
-  ever shows on the page's own background.
+  same. Clouds, bats and bursts stay inside the scene, and the fog fades out
+  towards the panel's sides ([view]), so no box ever shows on the page's own
+  background.
 -->
 <script lang="ts">
   import { MOON } from "../../lib/nightSky";
@@ -62,19 +63,12 @@
     <stop offset="0" stop-color="#000" /><stop offset=".1" stop-color="#fff" />
     <stop offset=".9" stop-color="#fff" /><stop offset="1" stop-color="#000" />
   </linearGradient>
-  <linearGradient id="{uid}-fy" x1="0" x2="0" y1="0" y2="1">
-    <stop offset="0" stop-color="#000" /><stop offset=".1" stop-color="#fff" /><stop offset="1" stop-color="#fff" />
-  </linearGradient>
   <mask id="{uid}-mx" maskUnits="userSpaceOnUse" x={view.x} y={view.y} width={view.width} height={view.height}>
     <rect x={view.x} y={view.y} width={view.width} height={view.height} fill="url(#{uid}-fx)" />
   </mask>
-  <mask id="{uid}-my" maskUnits="userSpaceOnUse" x={view.x} y={view.y} width={view.width} height={view.height}>
-    <rect x={view.x} y={view.y} width={view.width} height={view.height} fill="url(#{uid}-fy)" />
-  </mask>
 </defs>
 
-<g class="owl-sky" class:still={reduced} mask="url(#{uid}-mx)">
-  <g mask="url(#{uid}-my)">
+<g class="owl-sky" class:still={reduced}>
     {#if day.weather === "cloudy" || wet}
       <g class="drift">
         {#each wet ? CLOUDS_WET : CLOUDS_FAIR as [x, y, s] (`${x}-${y}`)}
@@ -89,17 +83,19 @@
 
     {#if day.weather === "storm"}
       <g class="flash">
-        <circle cx="90" cy="70" r="170" fill="url(#{uid}-flash)" />
+        <ellipse cx="90" cy="84" rx="150" ry="80" fill="url(#{uid}-flash)" />
         <path d={BOLT} stroke="var(--owl-bolt)" stroke-width="2.4" fill="none" stroke-linejoin="round" stroke-linecap="round" />
       </g>
     {/if}
 
     {#if day.weather === "fog"}
-      {#each FOG_BACK as [x, y, rx, ry], i (i)}
-        <g class="fog" style="animation-duration:{i ? 22 : 27}s">
-          <ellipse cx={x} cy={y} {rx} {ry} fill="url(#{uid}-fog)" />
-        </g>
-      {/each}
+      <g mask="url(#{uid}-mx)">
+        {#each FOG_BACK as [x, y, rx, ry], i (i)}
+          <g class="fog" style="animation-duration:{i ? 22 : 27}s">
+            <ellipse cx={x} cy={y} {rx} {ry} fill="url(#{uid}-fog)" />
+          </g>
+        {/each}
+      </g>
     {/if}
 
     {#if night && day.marked === "newyear"}
@@ -138,7 +134,6 @@
         {/key}
       </g>
     {/if}
-  </g>
 </g>
 
 <style>
@@ -179,11 +174,12 @@
     cursor: pointer;
   }
   @keyframes cross {
-    0% { transform: translate(420px, var(--y0)); }
+    0% { transform: translate(420px, var(--y0)); opacity: 0; }
+    8%, 92% { opacity: 1; }
     25% { transform: translate(295px, var(--y1)); }
     50% { transform: translate(170px, var(--y2)); }
     75% { transform: translate(45px, var(--y3)); }
-    100% { transform: translate(-80px, var(--y4)); }
+    100% { transform: translate(-80px, var(--y4)); opacity: 0; }
   }
   .flap-y {
     transform-box: fill-box;
