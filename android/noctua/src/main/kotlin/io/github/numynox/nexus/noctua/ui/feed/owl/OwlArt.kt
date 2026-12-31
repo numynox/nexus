@@ -109,22 +109,47 @@ const val BatStart = 0.45f
 val Bats = listOf(Triple(84f, 1.3f, 0f), Triple(118f, 1.05f, 0.33f), Triple(136f, 0.9f, 0.69f))
 
 /**
- * The web hangs below the branch right of the owl, by the first four of its
- * threads ([WebHeld]); the rest end at its outer ring, as nothing is below to
- * hold them.
+ * The web is strung in a fork: a bare shoot leaves the branch right of the owl
+ * and runs under it, so wood holds the threads above and below, and one long
+ * thread closes the open side. The shoot is there on every day with a web, by
+ * day and by night, and rides the branch with it.
  */
-const val WebHeld = 4
-const val WebCentreX = 270f
-const val WebCentreY = 446f
+const val WebShoot = "M 234 416 C 247 444 282 462 326 465"
+const val WebCentreX = 291f
+const val WebCentreY = 438.5f
+/** Where the threads end, clockwise: on the branch, on the closing thread, on the shoot. */
 val WebAnchors = listOf(
-    244f to underOf(244f) - 1f,
-    262f to underOf(262f) - 1f,
-    286f to underOf(286f) - 1f,
-    304f to underOf(304f) - 1f,
-    298f to 470f,
-    250f to 470f,
-    238f to 460f,
+    256f to underOf(256f) - 1f,
+    279f to underOf(279f) - 1f,
+    302f to underOf(302f) - 1f,
+    323f to underOf(323f) - 1f,
+    321f to 440f,
+    323.4f to 464.8f,
+    297.2f to 460.6f,
+    271.3f to 451.3f,
+    249.8f to 437.1f,
 )
+/** How far out the rings are, of the way from the middle to where the threads end. */
+val WebRings = listOf(0.2f, 0.38f, 0.56f, 0.74f)
+/** Whether the web's shoot is on the branch on [day]. */
+fun webShoot(day: OwlDay) = day.dayVisitor == Visitor.Web || day.nightVisitor == Visitor.Web
+
+/** The threads, with the middle at [cy]; the rings sag inwards between them. */
+fun webPath(cy: Float): Path = Path().apply {
+    val cx = WebCentreX
+    WebAnchors.forEach { (x, y) -> moveTo(cx, cy); lineTo(x, y) }
+    val (from, mid, to) = WebAnchors.subList(3, 6)
+    moveTo(from.first, from.second)
+    quadraticTo(2 * mid.first - (from.first + to.first) / 2f, 2 * mid.second - (from.second + to.second) / 2f, to.first, to.second)
+    for (ring in WebRings) {
+        val at = WebAnchors.map { (x, y) -> cx + (x - cx) * ring to cy + (y - cy) * ring }
+        moveTo(at[0].first, at[0].second)
+        at.indices.forEach { i ->
+            val (x, y) = at[(i + 1) % at.size]
+            quadraticTo(cx + ((at[i].first + x) / 2f - cx) * 0.84f, cy + ((at[i].second + y) / 2f - cy) * 0.84f, x, y)
+        }
+    }
+}
 
 /** Where blossom opens: x, y, size; the first three on the twig. */
 fun blossoms(bend: Float = 0f): List<Triple<Float, Float, Float>> {

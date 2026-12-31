@@ -334,11 +334,10 @@ val LeafSlots = listOf(
 
 /**
  * Whether the leaf in [slot] is on the branch while [visitor] is there: out
- * by the season, and not growing through the bird or the web that has its place.
+ * by the season, and not growing through the bird that perches there or the web's fork.
  */
-fun leafOut(slot: LeafSlot, day: OwlDay, visitor: Visitor?): Boolean = day.leaves > slot.order && when (visitor) {
+fun leafOut(slot: LeafSlot, day: OwlDay, visitor: Visitor?): Boolean = day.leaves > slot.order && !(slot.below && slot.x > 250f && webShoot(day)) && when (visitor) {
     Visitor.Robin, Visitor.BlueTit -> slot.x != 292f
-    Visitor.Web -> !(slot.below && slot.x in 262f..284f)
     else -> true
 }
 

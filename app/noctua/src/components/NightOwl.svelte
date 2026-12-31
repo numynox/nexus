@@ -34,7 +34,7 @@
     moonPhaseName,
     SKY_STARS,
   } from "../lib/nightSky";
-  import { frostPath, slotAt, SNOW_CAP, snailX, snowPath, TWIG_X } from "../lib/owlArt";
+  import { frostPath, slotAt, SNOW_CAP, snailX, snowPath, sag, TWIG_X, WEB_CENTRE, WEB_SHOOT, webShoot } from "../lib/owlArt";
   import { hex, LEAF_SLOTS, leafColor, leafGrowth, leafOut, owlDayAt } from "../lib/owlYear";
   import OwlBranchLife from "./owl/OwlBranchLife.svelte";
   import OwlFront from "./owl/OwlFront.svelte";
@@ -818,6 +818,16 @@
 
     <!-- The twig first, so the branch covers where it joins. -->
     <path bind:this={twigEl} fill="none" stroke="#6b4a2f" stroke-width="4.5" stroke-linecap="round" />
+    {#if webShoot(day)}
+      <path
+        d={WEB_SHOOT}
+        fill="none"
+        stroke="#6b4a2f"
+        stroke-width="3.6"
+        stroke-linecap="round"
+        style="transform: translateY(calc(var(--bend, 0) * {sag(WEB_CENTRE.x).toFixed(3)}px))"
+      />
+    {/if}
     <path bind:this={branchEl} fill="#6b4a2f" />
     <path bind:this={highlightEl} fill="none" stroke="#8a6446" stroke-opacity=".7" stroke-width="1.4" stroke-linecap="round" />
     {#each LEAF_SLOTS as slot, i (i)}

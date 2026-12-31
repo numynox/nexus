@@ -268,20 +268,47 @@ export const BATS: [number, number, number][] = [
 ];
 
 /**
- * Hangs below the branch right of the owl, by the first four of its threads
- * (WEB_HELD); the rest end at its outer ring, as nothing is below to hold them.
+ * The web is strung in a fork: a bare shoot leaves the branch right of the owl
+ * and runs under it, so wood holds the threads above and below, and one long
+ * thread closes the open side. The shoot is there on every day with a web, by
+ * day and by night, and rides the branch with it.
  */
-export const WEB_HELD = 4;
-export const WEB_CENTRE = { x: 270, y: 446 };
+export const WEB_SHOOT = "M 234 416 C 247 444 282 462 326 465";
+export const WEB_CENTRE = { x: 291, y: 438.5 };
+/** Where the threads end, clockwise: on the branch, on the closing thread, on the shoot. */
 export const WEB_ANCHORS: [number, number][] = [
-  [244, underOf(244) - 1],
-  [262, underOf(262) - 1],
-  [286, underOf(286) - 1],
-  [304, underOf(304) - 1],
-  [298, 470],
-  [250, 470],
-  [238, 460],
+  [256, underOf(256) - 1],
+  [279, underOf(279) - 1],
+  [302, underOf(302) - 1],
+  [323, underOf(323) - 1],
+  [321, 440],
+  [323.4, 464.8],
+  [297.2, 460.6],
+  [271.3, 451.3],
+  [249.8, 437.1],
 ];
+/** How far out the rings are, of the way from the middle to where the threads end. */
+const WEB_RINGS = [0.2, 0.38, 0.56, 0.74];
+/** Whether the web's shoot is on the branch on [day]. */
+export const webShoot = (day: OwlDay) => day.dayVisitor === "web" || day.nightVisitor === "web";
+
+/** The threads, with the middle at [cy]; the rings sag inwards between them. */
+export function webPath(cy: number): string {
+  const cx = WEB_CENTRE.x;
+  const p = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+  const rays = WEB_ANCHORS.map(([x, y]) => `M ${p(cx, cy)} L ${p(x, y)}`);
+  const [from, mid, to] = WEB_ANCHORS.slice(3, 6);
+  const closing = `M ${p(...from)} Q ${p(2 * mid[0] - (from[0] + to[0]) / 2, 2 * mid[1] - (from[1] + to[1]) / 2)} ${p(...to)}`;
+  const rings = WEB_RINGS.map((ring) => {
+    const at = WEB_ANCHORS.map(([x, y]) => [cx + (x - cx) * ring, cy + (y - cy) * ring] as const);
+    const arcs = at.map(([ax, ay], i) => {
+      const [x, y] = at[(i + 1) % at.length];
+      return `Q ${p(cx + ((ax + x) / 2 - cx) * 0.84, cy + ((ay + y) / 2 - cy) * 0.84)} ${p(x, y)}`;
+    });
+    return `M ${p(...at[0])} ${arcs.join(" ")}`;
+  });
+  return [...rays, closing, ...rings].join(" ");
+}
 
 // ── The season's things on the branch ─────────────────────────────────────
 

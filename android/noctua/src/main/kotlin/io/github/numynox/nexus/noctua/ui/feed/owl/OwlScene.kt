@@ -324,6 +324,8 @@ private fun DrawScope.drawShootingStar(star: ShootingStar, time: Float, colors: 
     drawCircle(colors.star.copy(alpha = alpha), 1.8f, head)
 }
 
+private val WebShootPath: Path by lazy { svg(WebShoot) }
+
 /** The branch as a filled shape: thick where it comes in, tapering to a rounded tip, with a lighter upper edge. */
 private fun DrawScope.drawBranch(bend: Float, day: OwlDay, night: Boolean, time: Float) {
     val outline = Path()
@@ -346,6 +348,9 @@ private fun DrawScope.drawBranch(bend: Float, day: OwlDay, night: Boolean, time:
         quadraticTo(TwigX - 8f, joinY + 14f, twigEnd.x, twigEnd.y)
     }
     drawPath(twig, OwlColors.Bark, style = Stroke(4.5f, cap = StrokeCap.Round))
+    if (webShoot(day)) {
+        withTransform({ translate(0f, sag(WebCentreX) * bend) }) { drawPath(WebShootPath, OwlColors.Bark, style = Stroke(3.6f, cap = StrokeCap.Round)) }
+    }
     drawPath(outline, OwlColors.Bark)
     val highlight = Path()
     xs.filter { it > -200f && it < BranchTipX - 12f }.forEachIndexed { i, x ->

@@ -41,7 +41,8 @@
     underOf,
     WEB_CENTRE,
     WEB_ANCHORS,
-    WEB_HELD,
+    webPath,
+    webShoot,
   } from "../../lib/owlArt";
   import { isWinter, LEAF_SLOTS, season, tipTaken, type OwlDay } from "../../lib/owlYear";
   import OwlShapes from "./OwlShapes.svelte";
@@ -68,22 +69,30 @@
   const end = twigEnd();
   const flowers = $derived(s.blossom > 0 ? blossoms().map((at, i) => ({ at, i })).filter(({ i }, _, all) => i / all.length < s.blossom + 0.15 && !((i === 3 || i === 4) && tipTaken(visitor))) : []);
   const string = $derived(day.marked === "christmas" ? lights(0) : null);
-  const anchors = WEB_ANCHORS;
   const ladybird = $derived(ladybirdPlace(day));
   const lift = $derived(day.snowLies ? SNOW_LIFT : 0);
-  const webPath = $derived.by(() => {
-    const { x: cx, y: cy } = WEB_CENTRE;
-    const rays = anchors
-      .map(([ax, ay], i) => {
-        const reach = i < WEB_HELD ? 1 : 0.8;
-        return `M ${cx} ${cy} L ${(cx + (ax - cx) * reach).toFixed(1)} ${(cy + (ay - cy) * reach).toFixed(1)}`;
-      })
-      .join(" ");
-    const rings = [1, 2, 3, 4]
-      .map((k) => "M " + anchors.map(([ax, ay]) => `${(cx + ((ax - cx) * k) / 5).toFixed(1)} ${(cy + ((ay - cy) * k) / 5).toFixed(1)}`).join(" L ") + " Z")
-      .join(" ");
-    return `${rays} ${rings}`;
+  /** How far the web's middle is off its place while it quivers after a tap; the threads stay tied to the wood. */
+  let quiver = $state(0);
+  const QUIVER = [[0, 0], [0.15, 5], [0.35, -4], [0.6, 2], [1, 0]];
+  $effect(() => {
+    if (reduced || keyOf("web") === 0) return;
+    const from = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const t = (now - from) / 1400;
+      const k = QUIVER.findIndex(([at]) => at > t);
+      if (k > 0) {
+        const [[t0, a], [t1, b]] = [QUIVER[k - 1], QUIVER[k]];
+        quiver = a + (b - a) * (0.5 - 0.5 * Math.cos((Math.PI * (t - t0)) / (t1 - t0)));
+      } else quiver = 0;
+      if (t < 1) frame = requestAnimationFrame(step);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      quiver = 0;
+    };
   });
+  const webY = $derived(WEB_CENTRE.y + quiver);
+  const threads = $derived(visitor === "web" ? webPath(webY) : "");
   const snailAt = $derived(snailX(hour));
   /** In winter the web is rimed with frost instead of dew. */
   const frosted = $derived(isWinter(day.month));
@@ -123,42 +132,38 @@
   {/each}
 
   {#if s.acorns && !day.marked}
-    {#each ACORN_XS.filter((x) => visitor !== "web" || x < 262) as x (x)}
+    {#each webShoot(day) ? [] : ACORN_XS as x (x)}
       <g style={ride(x)}><g transform="translate({x} {underOf(x) - 1})"><OwlShapes shapes={ACORN} /></g></g>
     {/each}
   {/if}
 
   {#if visitor === "web"}
-    {#key keyOf("web")}
-      <g style={ride(270)} data-tap="web">
-        <g class:wobble={acts("web")} style="transform-origin:{WEB_CENTRE.x}px {branchY(WEB_CENTRE.x, 0)}px">
-          <!-- An icy edge first, or white frost would vanish on a light theme. -->
-          {#if frosted}<path d={webPath} stroke="var(--owl-snow-edge)" stroke-width="1.6" stroke-linejoin="round" fill="none" />{/if}
-          <path
-            d={webPath}
-            stroke={frosted ? "var(--owl-snow)" : "var(--owl-web)"}
-            stroke-opacity={frosted ? 0.85 : 1}
-            stroke-width={frosted ? 0.9 : 0.6}
-            fill="none"
+    <g style={ride(WEB_CENTRE.x)} data-tap="web">
+      <!-- An icy edge first, or white frost would vanish on a light theme. -->
+      {#if frosted}<path d={threads} stroke="var(--owl-snow-edge)" stroke-width="1.6" stroke-linejoin="round" fill="none" />{/if}
+      <path
+        d={threads}
+        stroke={frosted ? "var(--owl-snow)" : "var(--owl-web)"}
+        stroke-opacity={frosted ? 0.85 : 1}
+        stroke-width={frosted ? 0.9 : 0.6}
+        fill="none"
+      />
+      {#each WEB_ANCHORS as [ax, ay], i (i)}
+        {#each [0.38, 0.74] as f, j (j)}
+          <circle
+            class="glint"
+            style="animation-delay:-{(i * 0.7 + j).toFixed(1)}s"
+            cx={WEB_CENTRE.x + (ax - WEB_CENTRE.x) * f}
+            cy={webY + (ay - webY) * f}
+            r={frosted ? 1.3 : 1}
+            fill={frosted ? "var(--owl-snow)" : "var(--owl-star)"}
+            stroke={frosted ? "var(--owl-snow-edge)" : "none"}
+            stroke-width=".5"
           />
-          {#each anchors as [ax, ay], i (i)}
-            {#each [0.4, 0.8] as f, j (j)}
-              <circle
-                class="glint"
-                style="animation-delay:-{(i * 0.7 + j).toFixed(1)}s"
-                cx={WEB_CENTRE.x + (ax - WEB_CENTRE.x) * f}
-                cy={WEB_CENTRE.y + (ay - WEB_CENTRE.y) * f}
-                r={frosted ? 1.3 : 1}
-                fill={frosted ? "var(--owl-snow)" : "var(--owl-star)"}
-                stroke={frosted ? "var(--owl-snow-edge)" : "none"}
-                stroke-width=".5"
-              />
-            {/each}
-          {/each}
-          <circle cx={WEB_CENTRE.x} cy={WEB_CENTRE.y - 4} r="22" fill="transparent" />
-        </g>
-      </g>
-    {/key}
+        {/each}
+      {/each}
+      <circle cx={WEB_CENTRE.x} cy={WEB_CENTRE.y - 4} r="22" fill="transparent" />
+    </g>
   {/if}
 
   <!-- Marked days -->
@@ -344,14 +349,6 @@
     50% { transform: rotate(7deg); }
     70% { transform: rotate(-3deg); }
     100% { transform: rotate(0); }
-  }
-  .wobble {
-    animation: wobble 1.4s ease-out 1;
-  }
-  @keyframes wobble {
-    15% { transform: scaleY(1.12); }
-    35% { transform: scaleY(0.92); }
-    60% { transform: scaleY(1.04); }
   }
   .wobble-boot {
     transform-box: fill-box;

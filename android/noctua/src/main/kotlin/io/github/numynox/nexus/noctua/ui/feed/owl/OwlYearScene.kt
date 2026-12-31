@@ -275,39 +275,27 @@ fun DrawScope.drawBranchLife(day: OwlDay, night: Boolean, hour: Int, bend: Float
         }
     }
     if (s.acorns && day.marked == null) {
-        AcornXs.filter { visitor != Visitor.Web || it < 262f }.forEach { x -> withTransform({ translate(x, underOf(x, bend) - 1f) }) { drawShapes(OwlArt.Acorn, colors) } }
+        AcornXs.filter { !webShoot(day) }.forEach { x -> withTransform({ translate(x, underOf(x, bend) - 1f) }) { drawShapes(OwlArt.Acorn, colors) } }
     }
 
     if (visitor == Visitor.Web) {
-        val wobble = reaction.since("web", time, 1.4f)
-        val k = if (wobble != null) keyframes(wobble / 1.4f, 0f to 1f, 0.15f to 1.12f, 0.35f to 0.92f, 0.6f to 1.04f, 1f to 1f) else 1f
-        withTransform({ translate(0f, sag(WebCentreX) * bend); scale(1f, k, Offset(WebCentreX, branchY(WebCentreX, 0f))) }) {
-            val anchors = WebAnchors
-            val web = Path()
-            anchors.forEachIndexed { i, (ax, ay) ->
-                val reach = if (i < WebHeld) 1f else 0.8f
-                web.moveTo(WebCentreX, WebCentreY)
-                web.lineTo(WebCentreX + (ax - WebCentreX) * reach, WebCentreY + (ay - WebCentreY) * reach)
-            }
-            for (ring in 1..4) {
-                anchors.forEachIndexed { i, (ax, ay) ->
-                    val x = WebCentreX + (ax - WebCentreX) * ring / 5f
-                    val y = WebCentreY + (ay - WebCentreY) * ring / 5f
-                    if (i == 0) web.moveTo(x, y) else web.lineTo(x, y)
-                }
-                web.close()
-            }
+        // Plucked, its middle quivers; the threads stay tied to the wood.
+        val plucked = reaction.since("web", time, 1.4f)
+        val quiver = if (plucked != null) keyframes(plucked / 1.4f, 0f to 0f, 0.15f to 5f, 0.35f to -4f, 0.6f to 2f, 1f to 0f) else 0f
+        val cy = WebCentreY + quiver
+        withTransform({ translate(0f, sag(WebCentreX) * bend) }) {
+            val web = webPath(cy)
             // In winter the web is rimed with frost instead of dew.
             val frosted = isWinter(day.date.monthValue)
             // An icy edge first, or white frost would vanish on a light theme.
             if (frosted) drawPath(web, colors.year.snowEdge, style = Stroke(1.6f, join = StrokeJoin.Round))
             drawPath(web, if (frosted) colors.year.snow.copy(alpha = 0.85f) else colors.year.web, style = Stroke(if (frosted) 0.9f else 0.6f))
-            anchors.forEachIndexed { i, (ax, ay) ->
-                listOf(0.4f, 0.8f).forEachIndexed { j, f ->
+            WebAnchors.forEachIndexed { i, (ax, ay) ->
+                listOf(0.38f, 0.74f).forEachIndexed { j, f ->
                     val glint = 0.65f + 0.35f * cos(Tau * (time / 3f + (i * 0.7f + j) / 3f))
                     val dew = if (frosted) colors.year.snow else colors.star
-                    if (frosted) drawCircle(colors.year.snowEdge.copy(alpha = colors.year.snowEdge.alpha * glint), 1.8f, Offset(WebCentreX + (ax - WebCentreX) * f, WebCentreY + (ay - WebCentreY) * f))
-                    drawCircle(dew.copy(alpha = glint), if (frosted) 1.3f else 1f, Offset(WebCentreX + (ax - WebCentreX) * f, WebCentreY + (ay - WebCentreY) * f))
+                    if (frosted) drawCircle(colors.year.snowEdge.copy(alpha = colors.year.snowEdge.alpha * glint), 1.8f, Offset(WebCentreX + (ax - WebCentreX) * f, cy + (ay - cy) * f))
+                    drawCircle(dew.copy(alpha = glint), if (frosted) 1.3f else 1f, Offset(WebCentreX + (ax - WebCentreX) * f, cy + (ay - cy) * f))
                 }
             }
         }

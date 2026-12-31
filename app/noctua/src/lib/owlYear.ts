@@ -348,12 +348,12 @@ export const LEAF_SLOTS: LeafSlot[] = [
 
 /**
  * Whether the leaf in [slot] is on the branch while [visitor] is there: out
- * by the season, and not growing through the bird or the web that has its place.
+ * by the season, and not growing through the bird that perches there or the web's fork.
  */
 export function leafOut(slot: LeafSlot, day: OwlDay, visitor: Visitor | null): boolean {
   if (day.leaves <= slot.order) return false;
+  if (slot.below && slot.x !== undefined && slot.x > 250 && (day.dayVisitor === "web" || day.nightVisitor === "web")) return false;
   if (visitor === "robin" || visitor === "bluetit") return slot.x !== 292;
-  if (visitor === "web") return !(slot.below && slot.x !== undefined && slot.x >= 262 && slot.x <= 284);
   return true;
 }
 
