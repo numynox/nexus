@@ -49,7 +49,7 @@ class OwlScreenshot {
     private val zone = ZoneId.of("Europe/Berlin")
     private val day = LocalDate.of(2026, 10, 27)
 
-    private fun shot(now: ZonedDateTime, mode: ThemeMode, name: String, owlDay: OwlDay? = null) {
+    private fun shot(now: ZonedDateTime, mode: ThemeMode, name: String, owlDay: OwlDay? = null, after: Long = 4_000) {
         compose.setContent {
             NexusTheme(NoctuaPalette, themeMode = mode) {
                 Surface {
@@ -68,7 +68,7 @@ class OwlScreenshot {
             }
         }
         compose.waitForIdle()
-        compose.mainClock.advanceTimeBy(4_000)
+        compose.mainClock.advanceTimeBy(after)
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/app/$name.png")
     }
@@ -196,5 +196,11 @@ class OwlScreenshot {
     @Config(qualifiers = "w360dp-h560dp-xxhdpi")
     fun christmasSmallPhoneNightDark() = on(2026, 12, 24).let {
         shot(night(it), ThemeMode.Dark, "65-owl-christmas-small-phone-night-dark", owlDay(it).copy(weather = Weather.Snow, snowLies = true, frost = false))
+    }
+
+    /** Late enough for the spider to have come out to the middle of its web. */
+    @Test
+    fun spiderNightDark() = on(2027, 9, 25).let {
+        shot(night(it), ThemeMode.Dark, "66-owl-spider-night-dark", owlDay(it).copy(weather = Weather.Clear, nightVisitor = Visitor.Web), after = 14_000)
     }
 }

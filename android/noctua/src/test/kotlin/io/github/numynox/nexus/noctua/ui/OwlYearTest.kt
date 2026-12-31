@@ -15,6 +15,7 @@ import io.github.numynox.nexus.noctua.ui.feed.owl.easterSunday
 import io.github.numynox.nexus.noctua.ui.feed.owl.ladybirdPlace
 import io.github.numynox.nexus.noctua.ui.feed.owl.leafColor
 import io.github.numynox.nexus.noctua.ui.feed.owl.leafGrowth
+import io.github.numynox.nexus.noctua.ui.feed.owl.spiderAt
 import io.github.numynox.nexus.noctua.ui.feed.owl.leafOut
 import io.github.numynox.nexus.noctua.ui.feed.owl.markedDay
 import io.github.numynox.nexus.noctua.ui.feed.owl.owlDate
@@ -25,6 +26,7 @@ import io.github.numynox.nexus.noctua.ui.feed.owl.slotY
 import java.time.Instant
 import java.time.LocalDate
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -186,6 +188,23 @@ class OwlYearTest {
                 val along = hypot(at.x - slotX(leaf), at.y - slotY(leaf, 0f)) + 9f
                 assertTrue("off its leaf on day $doy", along < 20f * leaf.size * 1.35f * leafGrowth(leaf, doy))
             }
+        }
+    }
+
+    @Test
+    fun theSpiderNeverJumpsAndComesAfterEveryTap() {
+        val frame = 1f / 60f
+        fun calm(until: Float, step: (Float) -> Float) {
+            for (i in 0 until (until / frame).toInt()) assertTrue("jump at ${i * frame}", abs(step((i + 1) * frame) - step(i * frame)) < 0.03f)
+        }
+        calm(90f) { spiderAt(it).out }
+        // Tapped at any point of its rounds, and again while it is still about.
+        for (i in 0 until 80) {
+            val from = spiderAt(i * 0.5f)
+            assertEquals(from, spiderAt(0f, 0f, from))
+            calm(50f) { spiderAt(0f, it, from).out }
+            assertEquals(1f, spiderAt(0f, 2f, from).out)
+            assertEquals(0f, spiderAt(0f, 7f, from).out)
         }
     }
 }

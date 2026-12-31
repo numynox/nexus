@@ -67,6 +67,9 @@ and bats. St Martin, Advent, Rosenmontag and a birthday were dropped.
   and acorns make way for whoever is in their place.
   The spider's web is strung in a fork, never hung from one side: a bare shoot
   under the branch comes with it, day and night, on the days that have a web.
+  Its spider hides under the bark, sits in the middle for a few seconds in
+  every 40, and hurries there on a tap. Where it is follows from the time and
+  the last tap alone (`spiderAt`), so both clients and the tests agree.
 - **Every visitor and marked thing has a tap.** For example, the squirrel
   flees and peeks back, the snail hides in its shell, the butterfly settles
   on the owl's head, and the bauble swings. With animations off, the scene

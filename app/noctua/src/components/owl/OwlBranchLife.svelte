@@ -7,7 +7,7 @@
   app's drawBranchLife draws the same.
 -->
 <script lang="ts">
-  import { branchY } from "../../lib/nightSky";
+  import { untrack } from "svelte";
   import {
     ACORN,
     ACORN_XS,
@@ -44,6 +44,7 @@
     webPath,
     webShoot,
   } from "../../lib/owlArt";
+  import { keyframes, SPIDER_BODY, SPIDER_HOME, SPIDER_LEGS, spiderAt, stride } from "../../lib/owlSpider";
   import { isWinter, LEAF_SLOTS, season, tipTaken, type OwlDay } from "../../lib/owlYear";
   import OwlShapes from "./OwlShapes.svelte";
 
@@ -73,23 +74,21 @@
   const lift = $derived(day.snowLies ? SNOW_LIFT : 0);
   /** How far the web's middle is off its place while it quivers after a tap; the threads stay tied to the wood. */
   let quiver = $state(0);
-  const QUIVER = [[0, 0], [0.15, 5], [0.35, -4], [0.6, 2], [1, 0]];
+  /** The web's spider, on its rounds or answering the last tap. */
+  let spider = $state.raw(SPIDER_HOME);
+  const tapped = $derived(keyOf("web"));
   $effect(() => {
-    if (reduced || keyOf("web") === 0) return;
-    const from = performance.now();
+    if (reduced || visitor !== "web") return;
+    const from = untrack(() => spider);
+    const start = performance.now();
     let frame = requestAnimationFrame(function step(now) {
-      const t = (now - from) / 1400;
-      const k = QUIVER.findIndex(([at]) => at > t);
-      if (k > 0) {
-        const [[t0, a], [t1, b]] = [QUIVER[k - 1], QUIVER[k]];
-        quiver = a + (b - a) * (0.5 - 0.5 * Math.cos((Math.PI * (t - t0)) / (t1 - t0)));
-      } else quiver = 0;
-      if (t < 1) frame = requestAnimationFrame(step);
+      const t = Math.max(0, now - start) / 1000;
+      quiver = tapped ? keyframes(t / 1.4, [[0, 0], [0.15, 5], [0.35, -4], [0.6, 2], [1, 0]]) : 0;
+      const next = spiderAt(t, tapped ? t : null, from);
+      if (next.out !== spider.out || next.angle !== spider.angle) spider = next;
+      frame = requestAnimationFrame(step);
     });
-    return () => {
-      cancelAnimationFrame(frame);
-      quiver = 0;
-    };
+    return () => cancelAnimationFrame(frame);
   });
   const webY = $derived(WEB_CENTRE.y + quiver);
   const threads = $derived(visitor === "web" ? webPath(webY) : "");
@@ -162,6 +161,19 @@
           />
         {/each}
       {/each}
+      {#if spider.out > 0}
+        {@const [hx, hy] = WEB_ANCHORS[0]}
+        <!-- Out from under the bark, rather than there at once. -->
+        <g
+          transform="translate({(hx + (WEB_CENTRE.x - hx) * spider.out).toFixed(2)} {(hy + (webY - hy) * spider.out).toFixed(2)}) rotate({spider.angle.toFixed(1)})"
+          opacity={Math.min(1, spider.out * 8)}
+        >
+          {#each SPIDER_LEGS as legs, i (i)}
+            <g transform="rotate({((i === 0 ? 1 : -1) * stride(spider.out)).toFixed(1)})"><OwlShapes shapes={[legs]} /></g>
+          {/each}
+          <OwlShapes shapes={SPIDER_BODY} />
+        </g>
+      {/if}
       <circle cx={WEB_CENTRE.x} cy={WEB_CENTRE.y - 4} r="22" fill="transparent" />
     </g>
   {/if}

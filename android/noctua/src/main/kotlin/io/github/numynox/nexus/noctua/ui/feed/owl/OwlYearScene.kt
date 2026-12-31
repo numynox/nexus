@@ -27,8 +27,14 @@ import kotlin.math.sin
  * tests, it is a still picture. The web's owl/ components draw the same.
  */
 
-/** What a tap on a visitor or a marked day's thing set off, and when, in the owl's time. */
-class Reaction(val kind: String, val start: Float)
+/** What a tap on a visitor or a marked day's thing set off, and when, in the owl's time; and where that found the web's spider. */
+class Reaction(val kind: String, val start: Float, val spider: SpiderPose = SpiderHome)
+
+/** The web's spider at [time], on its rounds or answering this tap. */
+fun Reaction?.spider(time: Float): SpiderPose {
+    val tap = this?.takeIf { it.kind == "web" } ?: return spiderAt(time)
+    return spiderAt(time, time - tap.start, tap.spider)
+}
 
 /** The scene units the panel shows, for the weather to fade out at its edges: no box ever shows. */
 class SceneView(val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -45,7 +51,7 @@ class SceneView(val left: Float, val top: Float, val right: Float, val bottom: F
 private const val Tau = 2f * PI.toFloat()
 
 /** A value through keyframes ([at] from 0 to 1, value), straight between them. */
-private fun keyframes(f: Float, vararg points: Pair<Float, Float>): Float {
+internal fun keyframes(f: Float, vararg points: Pair<Float, Float>): Float {
     if (f <= points.first().first) return points.first().second
     for (i in 1 until points.size) {
         val (a, va) = points[i - 1]
@@ -296,6 +302,18 @@ fun DrawScope.drawBranchLife(day: OwlDay, night: Boolean, hour: Int, bend: Float
                     val dew = if (frosted) colors.year.snow else colors.star
                     if (frosted) drawCircle(colors.year.snowEdge.copy(alpha = colors.year.snowEdge.alpha * glint), 1.8f, Offset(WebCentreX + (ax - WebCentreX) * f, cy + (ay - cy) * f))
                     drawCircle(dew.copy(alpha = glint), if (frosted) 1.3f else 1f, Offset(WebCentreX + (ax - WebCentreX) * f, cy + (ay - cy) * f))
+                }
+            }
+            val spider = reaction.spider(time)
+            if (spider.out > 0f) {
+                val (hx, hy) = WebAnchors[0]
+                // Out from under the bark, rather than there at once.
+                val shown = (spider.out * 8f).coerceAtMost(1f)
+                withTransform({ translate(hx + (WebCentreX - hx) * spider.out, hy + (cy - hy) * spider.out); rotate(spider.angle, Offset.Zero) }) {
+                    SpiderLegs.forEachIndexed { i, legs ->
+                        withTransform({ rotate(if (i == 0) spider.stride else -spider.stride, Offset.Zero) }) { drawShapes(listOf(legs), colors, shown) }
+                    }
+                    drawShapes(SpiderBody, colors, shown)
                 }
             }
         }

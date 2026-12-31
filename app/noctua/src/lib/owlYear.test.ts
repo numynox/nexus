@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BATS, batAt, BURSTS, CLOUDS_FAIR, CLOUDS_WET, ladybirdPlace, slotAt } from "./owlArt.ts";
 import { branchY } from "./nightSky.ts";
+import { spiderAt } from "./owlSpider.ts";
 import { easterSunday, hex, LEAF_SLOTS, leafColor, leafGrowth, leafOut, markedDay, mulberry32, owlDate, owlDay, season } from "./owlYear.ts";
 
 test("mulberry32 gives the same numbers as the Android app's", () => {
@@ -161,5 +162,21 @@ test("the ladybird always has something to walk on, March to October", () => {
       const from = slotAt(leaf);
       assert.ok(Math.hypot(at.x - from.x, at.y - from.y) + 9 < 20 * leaf.size * 1.35 * leafGrowth(leaf, doy), `off its leaf on day ${doy}`);
     }
+  }
+});
+
+test("the spider never jumps, and comes to the middle after every tap", () => {
+  const frame = 1 / 60;
+  const calm = (step: (t: number) => number, until: number) => {
+    for (let t = 0; t < until; t += frame) assert.ok(Math.abs(step(t + frame) - step(t)) < 0.03, `jump at ${t}`);
+  };
+  calm((t) => spiderAt(t).out, 90);
+  // Tapped at any point of its rounds, and again while it is still about.
+  for (let at = 0; at < 40; at += 0.5) {
+    const from = spiderAt(at);
+    assert.deepEqual(spiderAt(0, 0, from), from);
+    calm((t) => spiderAt(0, t, from).out, 50);
+    assert.equal(spiderAt(0, 2, from).out, 1);
+    assert.equal(spiderAt(0, 7, from).out, 0);
   }
 });
