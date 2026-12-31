@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -28,6 +29,14 @@ enum class Density { Stories, Comfortable, Compact }
 /** Newest first for triage, oldest first for reading through a backlog. */
 enum class SortOrder { Newest, Oldest }
 
+/**
+ * How many days back the feed goes before it ends at the owl; 0 is no limit
+ * (decisions/2026-12-31-the-feed-ends-after-the-recent-days.md). The same
+ * choices as the web's lib/recentWindow.ts.
+ */
+val RecentDaysOptions = listOf(1, 3, 7, 0)
+const val DEFAULT_RECENT_DAYS = 3
+
 data class NoctuaSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     val dynamicColor: Boolean = false,
@@ -35,6 +44,8 @@ data class NoctuaSettings(
     val hideSeen: Boolean = true,
     /** Articles scrolled past count as seen. */
     val autoMarkSeen: Boolean = true,
+    /** One of [RecentDaysOptions]. */
+    val recentDays: Int = DEFAULT_RECENT_DAYS,
     val density: Density = Density.Stories,
     val sortOrder: SortOrder = SortOrder.Newest,
     /** Articles open in a Custom Tab rather than switching to the browser app. */
@@ -56,6 +67,7 @@ class NoctuaPreferences(private val context: Context) {
         val DynamicColor = booleanPreferencesKey("dynamic_color")
         val HideSeen = booleanPreferencesKey("hide_seen")
         val AutoMarkSeen = booleanPreferencesKey("auto_mark_seen")
+        val RecentDays = intPreferencesKey("recent_days")
         val Density = stringPreferencesKey("density")
         val SortOrder = stringPreferencesKey("sort_order")
         val OpenInApp = booleanPreferencesKey("open_in_app")
@@ -90,6 +102,7 @@ class NoctuaPreferences(private val context: Context) {
         dynamicColor = this[Keys.DynamicColor] ?: false,
         hideSeen = this[Keys.HideSeen] ?: true,
         autoMarkSeen = this[Keys.AutoMarkSeen] ?: true,
+        recentDays = this[Keys.RecentDays]?.takeIf { it in RecentDaysOptions } ?: DEFAULT_RECENT_DAYS,
         density = Density.entries.firstOrNull { it.name == this[Keys.Density] } ?: Density.Stories,
         sortOrder = SortOrder.entries.firstOrNull { it.name == this[Keys.SortOrder] } ?: SortOrder.Newest,
         openInApp = this[Keys.OpenInApp] ?: true,
@@ -102,6 +115,7 @@ class NoctuaPreferences(private val context: Context) {
     suspend fun setDynamicColor(value: Boolean) = edit { it[Keys.DynamicColor] = value }
     suspend fun setHideSeen(value: Boolean) = edit { it[Keys.HideSeen] = value }
     suspend fun setAutoMarkSeen(value: Boolean) = edit { it[Keys.AutoMarkSeen] = value }
+    suspend fun setRecentDays(value: Int) = edit { it[Keys.RecentDays] = value }
     suspend fun setDensity(value: Density) = edit { it[Keys.Density] = value.name }
     suspend fun setSortOrder(value: SortOrder) = edit { it[Keys.SortOrder] = value.name }
     suspend fun setOpenInApp(value: Boolean) = edit { it[Keys.OpenInApp] = value }
@@ -115,6 +129,13 @@ class NoctuaPreferences(private val context: Context) {
             val updated = withSeen(current, ids, MAX_SEEN)
             if (updated != current || prefs[Keys.LegacySeen] != null) prefs.setSeenOrder(updated)
         }
+    }
+
+    /** The undo of [markSeen]: these count as unseen again. */
+    suspend fun unmarkSeen(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        val unseen = ids.toHashSet()
+        edit { prefs -> prefs.setSeenOrder(prefs.seenOrder().filter { it !in unseen }) }
     }
 
     suspend fun clearSeen() = edit {

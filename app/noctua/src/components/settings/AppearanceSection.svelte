@@ -1,10 +1,13 @@
 <script lang="ts">
   import { Palette } from "lucide-svelte";
   import { ThemePicker } from "@nexus/ui";
+  import { RECENT_DAYS_OPTIONS, type RecentDays } from "../../lib/recentWindow";
+
   interface Props {
     currentTheme: string;
     hideSeenArticles: boolean;
     autoMarkAsSeen: boolean;
+    recentDays: RecentDays;
     onThemeChange: (theme: string) => void;
     onPreferencesChange: () => void;
   }
@@ -13,6 +16,7 @@
     currentTheme,
     hideSeenArticles = $bindable(false),
     autoMarkAsSeen = $bindable(false),
+    recentDays = $bindable(),
     onThemeChange,
     onPreferencesChange,
   }: Props = $props();
@@ -29,7 +33,7 @@
         <div class="flex-1">
           <span class="font-semibold block">Hide Seen Articles</span>
           <span class="text-sm text-base-content/60"
-            >Read or seen articles will be hidden on next page load</span
+            >Seen articles will be hidden on next page load</span
           >
         </div>
         <input
@@ -53,6 +57,26 @@
           bind:checked={autoMarkAsSeen}
           onchange={onPreferencesChange}
         />
+      </label>
+
+      <label class="flex items-center justify-between gap-4 cursor-pointer">
+        <div class="flex-1">
+          <span class="font-semibold block">Feed Goes Back</span>
+          <span class="text-sm text-base-content/60"
+            >Older articles wait behind a button at the end of the feed</span
+          >
+        </div>
+        <select
+          class="select select-bordered w-auto"
+          bind:value={recentDays}
+          onchange={onPreferencesChange}
+        >
+          {#each RECENT_DAYS_OPTIONS as days (days)}
+            <option value={days}>
+              {days === 0 ? "No limit" : days === 1 ? "1 day" : `${days} days`}
+            </option>
+          {/each}
+        </select>
       </label>
     </div>
 

@@ -54,6 +54,7 @@ class AppViewModel(val container: AppContainer) : ViewModel() {
     fun setDynamicColor(value: Boolean) = viewModelScope.launch { container.preferences.setDynamicColor(value) }
     fun setHideSeen(value: Boolean) = viewModelScope.launch { container.preferences.setHideSeen(value) }
     fun setAutoMarkSeen(value: Boolean) = viewModelScope.launch { container.preferences.setAutoMarkSeen(value) }
+    fun setRecentDays(value: Int) = viewModelScope.launch { container.preferences.setRecentDays(value) }
     fun setDensity(value: Density) = viewModelScope.launch { container.preferences.setDensity(value) }
     fun setSortOrder(value: SortOrder) = viewModelScope.launch { container.preferences.setSortOrder(value) }
     fun setOpenInApp(value: Boolean) = viewModelScope.launch { container.preferences.setOpenInApp(value) }

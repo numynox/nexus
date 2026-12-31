@@ -44,6 +44,8 @@ data class FeedLoad(
     val pinned: List<Article> = emptyList(),
     /** How many refreshes have landed, this one included; 0 until the first. */
     val refreshes: Int = 0,
+    /** When it was loaded: the feed's recent days count back from here. */
+    val at: Instant = Instant.now(),
 )
 
 /** The feed as drawn, with the counts the header shows. */
@@ -58,11 +60,14 @@ data class FeedView(
      * a different list.
      */
     val start: ListStart = ListStart(),
+    /** Articles left out as older than the feed goes back; 0 once they are asked for. */
+    val hiddenOlder: Int = 0,
 )
 
 /**
  * What makes the feed a new list rather than the same one moving: a refresh
- * that landed, another section, a search, a feed picked, the order flipped.
+ * that landed, another section, a search, a feed picked, the order flipped,
+ * the older articles asked for (which starts at the first of those instead).
  * When any of it changes, the list starts at its top — otherwise it would
  * keep its old position over new content, mid-list or on the end panel with
  * the matches out of sight above.
@@ -73,6 +78,7 @@ data class ListStart(
     val query: String = "",
     val feedId: Long? = null,
     val sortOrder: SortOrder = SortOrder.Newest,
+    val older: Boolean = false,
 )
 
 class FeedViewModel(private val container: AppContainer) : ViewModel() {
@@ -117,6 +123,9 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
     val query = MutableStateFlow("")
     val feedFilter = MutableStateFlow<Long?>(null)
 
+    /** The older articles, asked for with the end panel's button; the next load starts without them. */
+    private val showOlder = MutableStateFlow(false)
+
     private val _expanded = MutableStateFlow<Set<Long>>(emptySet())
     val expanded: StateFlow<Set<Long>> = _expanded.asStateFlow()
 
@@ -135,16 +144,23 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
      */
     private val baseline = MutableStateFlow(0)
 
+    private data class Drawn(val days: List<DayGroup>, val start: ListStart, val hiddenOlder: Int)
+
     /** The days to draw, and which list they are — one value, so they never part. */
-    private val days = combine(_load, settings, query, feedFilter) { load, settings, query, feed ->
+    private val days = combine(_load, settings, query, feedFilter, showOlder) { load, settings, query, feed, showOlder ->
         val loaded = load.valueOrNull
-        val days = loaded?.let { buildFeed(it.content.articles, it.hiddenAtLoad, query, feed, settings.sortOrder, it.groups, pinned = it.pinned) }.orEmpty()
-        days to ListStart(loaded?.refreshes ?: 0, loaded?.sectionId, query.trim(), feed, settings.sortOrder)
+        // A search looks through everything.
+        val older = if (loaded == null || showOlder || query.isNotBlank()) emptySet() else {
+            val pinned = loaded.pinned.map { it.id }
+            olderIds(loaded.content.articles, loaded.hiddenAtLoad + pinned, feed, loaded.groups, settings.recentDays, loaded.at)
+        }
+        val days = loaded?.let { buildFeed(it.content.articles, it.hiddenAtLoad + older, query, feed, settings.sortOrder, it.groups, pinned = it.pinned) }.orEmpty()
+        Drawn(days, ListStart(loaded?.refreshes ?: 0, loaded?.sectionId, query.trim(), feed, settings.sortOrder, showOlder), older.size)
     }
 
-    val view: StateFlow<FeedView> = combine(days, seen, baseline) { (days, start), seen, baseline ->
+    val view: StateFlow<FeedView> = combine(days, seen, baseline) { (days, start, hiddenOlder), seen, baseline ->
         val unseen = unseenCount(days, seen)
-        FeedView(days, unseen, seenProgress(baseline, unseen), start)
+        FeedView(days, unseen, seenProgress(baseline, unseen), start, hiddenOlder)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, FeedView(emptyList(), 0, 0f))
 
     /** Refreshes landed so far; a section switch or a plain reload keeps the count. */
@@ -159,12 +175,19 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
 
     private suspend fun takeBaseline() {
         // The stored set, not [seen], which may not have loaded yet on the first call.
-        baseline.value = unseenCount(days.first().first, preferences.seen.first())
+        baseline.value = unseenCount(days.first().days, preferences.seen.first())
     }
 
     /** Shows one feed of the section, or all of them; like a new page on the web, the progress starts over. */
     fun setFeedFilter(feedId: Long?) {
         feedFilter.value = feedId
+        showOlder.value = false
+        viewModelScope.launch { takeBaseline() }
+    }
+
+    /** Brings in the articles older than the feed goes back; the progress starts over with them. */
+    fun showOlder() {
+        showOlder.value = true
         viewModelScope.launch { takeBaseline() }
     }
 
@@ -214,6 +237,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
                     if (refresh) refreshes++
                     Loadable.Ready(result.value.copy(refreshes = refreshes))
                 }
+                if (result is Loadable.Ready) showOlder.value = false
                 if (result is Loadable.Ready || !refresh) _load.value = result
                 if (result is Loadable.Ready) takeBaseline()
                 if (result is Loadable.Failed && refresh) _messages.tryEmit(result.message)
@@ -275,7 +299,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
         this@FeedViewModel.recommendations.loaded(recommendations)
         feedFilter.value = feedFilter.value?.takeIf { id -> feeds.any { it.id == id } }
         _expanded.value = emptySet()
-        FeedLoad(content, section?.id, hidden, groups.await(), pinned = pinned)
+        FeedLoad(content, section?.id, hidden, groups.await(), pinned = pinned, at = container.clock.instant())
     }
 
     private fun resolve(sections: List<Section>, id: Long?): Section? = sections.firstOrNull { it.id == id } ?: sections.firstOrNull()
@@ -324,11 +348,16 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    /** Every unread story shown, the clusters' twins included. */
-    fun unreadShown(): List<Long> =
-        view.value.days.flatMap { it.items }.flatMap { it.members }.map { it.id }.filter { it !in _reads.value }
+    /** Every unseen story shown, the clusters' twins included. */
+    fun unseenShown(): List<Long> =
+        view.value.days.flatMap { it.items }.flatMap { it.members }.map { it.id }.filter { it !in seen.value }
 
-    fun markAllRead(ids: List<Long>) = setRead(ids, true)
+    /** Seen, not read: it clears the feed and leaves the read history and the statistics alone. */
+    fun markAllSeen(ids: List<Long>) {
+        viewModelScope.launch { preferences.markSeen(ids) }
+    }
 
-    fun undoMarkAllRead(ids: List<Long>) = setRead(ids, false)
+    fun undoMarkAllSeen(ids: List<Long>) {
+        viewModelScope.launch { preferences.unmarkSeen(ids) }
+    }
 }

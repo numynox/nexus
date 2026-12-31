@@ -17,6 +17,7 @@
   } from "../lib/storage";
   import AccountSection from "./settings/AccountSection.svelte";
   import AppearanceSection from "./settings/AppearanceSection.svelte";
+  import { DEFAULT_RECENT_DAYS, type RecentDays } from "../lib/recentWindow";
   import DangerZoneSection from "./settings/DangerZoneSection.svelte";
   import SectionsSection from "./settings/SectionsSection.svelte";
 
@@ -26,6 +27,7 @@
   let authError = $state("");
   let hideSeenArticles = $state(true);
   let autoMarkAsSeen = $state(true);
+  let recentDays = $state<RecentDays>(DEFAULT_RECENT_DAYS);
   let currentTheme = $state<string>("auto");
   let userId = $state("");
 
@@ -47,6 +49,7 @@
     const prefs = getPreferences();
     hideSeenArticles = prefs.hideSeenArticles;
     autoMarkAsSeen = prefs.autoMarkAsSeen;
+    recentDays = prefs.recentDays;
     currentTheme = getTheme();
 
     if (typeof document !== "undefined") {
@@ -93,11 +96,11 @@
   }
 
   function updatePreferences() {
-    setPreferences({ hideSeenArticles, autoMarkAsSeen });
+    setPreferences({ hideSeenArticles, autoMarkAsSeen, recentDays });
 
     window.dispatchEvent(
       new CustomEvent("preferencesChanged", {
-        detail: { hideSeenArticles, autoMarkAsSeen },
+        detail: { hideSeenArticles, autoMarkAsSeen, recentDays },
       }),
     );
   }
@@ -144,6 +147,7 @@
     <AppearanceSection
       bind:hideSeenArticles
       bind:autoMarkAsSeen
+      bind:recentDays
       {currentTheme}
       onThemeChange={handleThemeChange}
       onPreferencesChange={updatePreferences}

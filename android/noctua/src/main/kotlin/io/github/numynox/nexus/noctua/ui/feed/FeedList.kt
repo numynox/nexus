@@ -79,6 +79,21 @@ fun buildFeed(
     return result
 }
 
+/**
+ * The articles too old for the feed, which ends after the last [days] (0: never)
+ * as of [now] — the web's `olderIds` (lib/recentWindow.ts). Looks only at what
+ * would be drawn: not [hiddenAtLoad], and of the chosen feed. A story told by
+ * several feeds is one story: while any article of its cluster is recent, all
+ * of it is. An article without a date is never old, as nothing says it is.
+ */
+fun olderIds(articles: List<Article>, hiddenAtLoad: Set<Long>, feedId: Long?, groups: Map<Long, Long>, days: Int, now: Instant): Set<Long> {
+    if (days == 0) return emptySet()
+    val cutoff = now.minus(days.toLong(), ChronoUnit.DAYS)
+    val shown = articles.filter { it.id !in hiddenAtLoad && (feedId == null || it.feedId == feedId) }
+    val recent = shown.filter { a -> a.time?.let { it >= cutoff } ?: true }.mapTo(HashSet()) { groups[it.id] ?: it.id }
+    return shown.map { it.id }.filterTo(HashSet()) { (groups[it] ?: it) !in recent }
+}
+
 /** "Today" / "Yesterday" / a weekday / a date — whatever orients fastest. */
 fun dayLabel(time: Instant?, today: LocalDate, zone: ZoneId, locale: Locale): String {
     if (time == null) return "Undated"

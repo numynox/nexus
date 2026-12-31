@@ -128,6 +128,12 @@
     unreadAndUnseenDisplayed = count;
   }
 
+  /** The list grew ("Show older articles"): the progress starts over with it. */
+  function handleListExtended(count: number) {
+    unreadAndUnseenDisplayed = count;
+    initialUnseen = count;
+  }
+
   function updateDocumentTitle() {
     if (typeof document === "undefined") {
       return;
@@ -406,6 +412,7 @@
     {articles}
     {recommendations}
     onStatsChange={handleStatsChange}
+    onExtend={handleListExtended}
     {onlyRead}
     noDim={onlyRead}
     onRefresh={refreshContent}

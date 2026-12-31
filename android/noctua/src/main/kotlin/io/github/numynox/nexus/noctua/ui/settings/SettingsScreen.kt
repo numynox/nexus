@@ -58,6 +58,7 @@ import io.github.numynox.nexus.core.ui.settings.SettingSwitch
 import io.github.numynox.nexus.noctua.data.DEFAULT_SECTION_ICON
 import io.github.numynox.nexus.noctua.data.Density
 import io.github.numynox.nexus.noctua.ui.common.label
+import io.github.numynox.nexus.noctua.data.RecentDaysOptions
 import io.github.numynox.nexus.noctua.data.Section
 import io.github.numynox.nexus.noctua.data.SortOrder
 import io.github.numynox.nexus.noctua.ui.AppViewModel
@@ -141,6 +142,21 @@ fun SettingsScreen(app: AppViewModel, onOpenSection: (Long) -> Unit) {
                         checked = settings.openInApp,
                         onCheckedChange = app::setOpenInApp,
                         modifier = Modifier.padding(top = 12.dp),
+                    )
+                    Text("Feed goes back", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
+                    Text(
+                        "Older articles wait behind a button at the end of the feed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ConnectedChoiceRow(
+                        options = RecentDaysOptions,
+                        selected = settings.recentDays,
+                        onSelect = app::setRecentDays,
+                        label = { days -> when (days) { 0 -> "No limit"; 1 -> "1 day"; else -> "$days days" } },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        // Four choices leave no room for it beside the words.
+                        showCheck = false,
                     )
                     Text("Layout", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
                     ConnectedChoiceRow(

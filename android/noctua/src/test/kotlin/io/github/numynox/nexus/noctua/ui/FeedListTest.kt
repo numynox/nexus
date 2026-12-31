@@ -8,6 +8,7 @@ import io.github.numynox.nexus.noctua.data.plainText
 import io.github.numynox.nexus.noctua.ui.feed.RECOMMENDED_LABEL
 import io.github.numynox.nexus.noctua.ui.feed.buildFeed
 import io.github.numynox.nexus.noctua.ui.feed.dayLabel
+import io.github.numynox.nexus.noctua.ui.feed.olderIds
 import io.github.numynox.nexus.noctua.ui.feed.relativeAge
 import io.github.numynox.nexus.noctua.ui.feed.seenProgress
 import io.github.numynox.nexus.noctua.ui.feed.unseenCount
@@ -47,6 +48,23 @@ class FeedListTest {
         assertEquals(listOf(9L), days[0].items.map { it.article.id })
         assertEquals(3, unseenCount(days, emptySet()))
         assertEquals(emptyList<String>(), build(articles, query = "nothing like it", pinned = listOf(old)).map { it.label })
+    }
+
+    @Test
+    fun theFeedEndsAfterTheRecentDaysButKeepsAStoryWhole() {
+        val now = at(19, 12)
+        val articles = listOf(
+            article(1, at(19, 8)), article(2, at(16, 12)), article(3, at(16, 11)),
+            article(4, at(10, 9)), article(5, null), article(6, at(9, 9), feed = 2),
+        )
+        fun older(days: Int, hidden: Set<Long> = emptySet(), feed: Long? = null, groups: Map<Long, Long> = emptyMap()) =
+            olderIds(articles, hidden, feed, groups, days, now)
+        assertEquals(setOf(3L, 4L, 6L), older(3))
+        assertEquals(emptySet<Long>(), older(0))
+        // 4 tells the same story as today's 1, so it stays with it.
+        assertEquals(setOf(3L, 6L), older(3, groups = mapOf(1L to 1L, 4L to 1L)))
+        // Only what would be drawn counts.
+        assertEquals(setOf(3L), older(3, hidden = setOf(4L), feed = 1))
     }
 
     @Test

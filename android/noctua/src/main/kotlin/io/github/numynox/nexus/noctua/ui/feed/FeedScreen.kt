@@ -173,8 +173,19 @@ fun FeedScreen(app: AppViewModel, onManageSections: () -> Unit) {
     // Only a list the screen has not started yet: coming back from another
     // tab composes this again, and must not move it.
     var startedList by rememberSaveable { mutableIntStateOf(view.start.hashCode()) }
+    // The rows from before the older articles were asked for: the list then
+    // goes to the first row that is not one of them, not to its top.
+    var beforeOlder by remember { mutableStateOf<Set<String>?>(null) }
+    val headingHeight = with(LocalDensity.current) { 40.dp.roundToPx() }
     LaunchedEffect(view.start) {
-        if (view.start.hashCode() != startedList) listState.requestScrollToItem(0)
+        if (view.start.hashCode() != startedList) {
+            val known = beforeOlder
+            val first = if (known == null) -1 else rows.indexOfFirst { it.key !in known }
+            // A story going on in a day already begun must clear that day's sticky heading.
+            if (first >= 0) listState.requestScrollToItem(first + (if (update != null) 1 else 0), if (rows[first] is Row.Story) -headingHeight else 0)
+            else listState.requestScrollToItem(0)
+            beforeOlder = null
+        }
         startedList = view.start.hashCode()
     }
     // The update banner leads the list only while there is one: an empty item
@@ -256,7 +267,7 @@ fun FeedScreen(app: AppViewModel, onManageSections: () -> Unit) {
                                     sortOrder = settings.sortOrder,
                                     onDensity = app::setDensity,
                                     onSortOrder = app::setSortOrder,
-                                    onMarkAllRead = { confirmMarkAll = viewModel.unreadShown() },
+                                    onMarkAllSeen = { confirmMarkAll = viewModel.unseenShown() },
                                     onRefresh = refresh,
                                 )
                             },
@@ -352,6 +363,12 @@ fun FeedScreen(app: AppViewModel, onManageSections: () -> Unit) {
                                 // Taken again with each load, so the owl wakes or sleeps on the next refresh.
                                 now = remember(state.value) { java.time.ZonedDateTime.now(viewModel.clock) },
                                 onRefresh = refresh,
+                                older = view.hiddenOlder,
+                                recentDays = settings.recentDays,
+                                onShowOlder = {
+                                    beforeOlder = rows.mapTo(HashSet()) { it.key }
+                                    viewModel.showOlder()
+                                },
                                 modifier = Modifier.fillParentMaxHeight(),
                             )
                         }
@@ -366,17 +383,17 @@ fun FeedScreen(app: AppViewModel, onManageSections: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmMarkAll = emptyList() },
             icon = { Icon(Icons.Rounded.DoneAll, contentDescription = null) },
-            title = { Text("Mark ${ids.size} as read?") },
-            text = { Text("Every unread article shown here, the same stories from other feeds included. You can undo this for a few seconds.") },
+            title = { Text("Mark ${ids.size} as seen?") },
+            text = { Text("Every article shown here, the same stories from other feeds included. Your read history does not change. You can undo this for a few seconds.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmMarkAll = emptyList()
-                    viewModel.markAllRead(ids)
+                    viewModel.markAllSeen(ids)
                     scope.launch {
-                        val result = snackbar.showSnackbar("${ids.size} marked as read", actionLabel = "Undo", duration = SnackbarDuration.Long)
-                        if (result == SnackbarResult.ActionPerformed) viewModel.undoMarkAllRead(ids)
+                        val result = snackbar.showSnackbar("${ids.size} marked as seen", actionLabel = "Undo", duration = SnackbarDuration.Long)
+                        if (result == SnackbarResult.ActionPerformed) viewModel.undoMarkAllSeen(ids)
                     }
-                }) { Text("Mark read") }
+                }) { Text("Mark seen") }
             },
             dismissButton = { TextButton(onClick = { confirmMarkAll = emptyList() }) { Text("Cancel") } },
         )
@@ -455,7 +472,7 @@ private fun OverflowMenu(
     sortOrder: SortOrder,
     onDensity: (Density) -> Unit,
     onSortOrder: (SortOrder) -> Unit,
-    onMarkAllRead: () -> Unit,
+    onMarkAllSeen: () -> Unit,
     onRefresh: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -463,9 +480,9 @@ private fun OverflowMenu(
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "More") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
-                text = { Text("Mark all as read") },
+                text = { Text("Mark all as seen") },
                 leadingIcon = { Icon(Icons.Rounded.DoneAll, contentDescription = null) },
-                onClick = { open = false; onMarkAllRead() },
+                onClick = { open = false; onMarkAllSeen() },
             )
             DropdownMenuItem(
                 text = { Text("Refresh") },

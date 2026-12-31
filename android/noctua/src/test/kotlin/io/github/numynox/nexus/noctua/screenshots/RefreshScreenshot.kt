@@ -1,5 +1,6 @@
 package io.github.numynox.nexus.noctua.screenshots
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollToKeyAction
@@ -65,6 +66,43 @@ class RefreshScreenshot {
         waitForText(FakeBackend.BREAKING)
         compose.onAllNodes(hasText(FakeBackend.BREAKING)).onFirst().assertIsDisplayed()
         shot("22-feed-refreshed-from-caught-up")
+    }
+
+    @Test
+    fun olderArticlesWaitBehindTheOwl() = with(robot) {
+        waitForText("EU agrees on the first binding rules for general-purpose AI models")
+        compose.onAllNodes(hasText(OLDER)).assertCountEquals(0)
+        compose.onAllNodes(hasScrollToKeyAction() and hasAnyDescendant(hasText("Today"))).onFirst().performScrollToKey("end")
+        settle()
+        shot("24-feed-end-older-waiting")
+        tap("Show 2 older articles")
+        waitForText(OLDER)
+        // It goes to the first of them, not to the top and not back to the owl.
+        compose.onAllNodes(hasText(OLDER)).onFirst().assertIsDisplayed()
+        shot("25-feed-older-shown")
+    }
+
+    @Test
+    fun markAllAsSeenClearsTheFeedOnRefreshAndCanBeUndone() = with(robot) {
+        waitForText("EU agrees on the first binding rules for general-purpose AI models")
+        tapIcon("More")
+        tap("Mark all as seen")
+        tap("Mark seen")
+        waitForText("All caught up")
+        tap("Undo")
+        waitForText("16 new")
+        tapIcon("More")
+        tap("Mark all as seen")
+        tap("Mark seen")
+        waitForText("All caught up")
+        tapIcon("More")
+        tap("Refresh")
+        waitForText("Nothing new")
+        shot("26-feed-after-mark-all-seen")
+    }
+
+    private companion object {
+        const val OLDER = "The quiet comeback of repairable headphones"
     }
 
     @Test

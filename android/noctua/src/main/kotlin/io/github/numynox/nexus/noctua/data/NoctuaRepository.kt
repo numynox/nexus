@@ -187,7 +187,7 @@ class NoctuaRepository(private val supabase: SupabaseClient) {
         ).decodeList<GroupRow>().associate { it.articleId to it.groupKey }
     }
 
-    /** Marks articles read in one round trip; also what "mark all read" uses. */
+    /** Marks articles read in one round trip. */
     suspend fun markRead(articleIds: Collection<Long>) {
         if (articleIds.isEmpty()) return
         val at = Instant.now().toString()

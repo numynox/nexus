@@ -2,6 +2,11 @@ import {
   getTheme as readTheme,
   setTheme as writeTheme,
 } from "@nexus/ui";
+import {
+  DEFAULT_RECENT_DAYS,
+  toRecentDays,
+  type RecentDays,
+} from "./recentWindow";
 
 /**
  * Local storage utilities for user preferences and read history
@@ -28,6 +33,8 @@ const STORAGE_KEYS = {
 export interface UserPreferences {
   hideSeenArticles: boolean;
   autoMarkAsSeen: boolean;
+  /** How many days back the feed goes before it ends; 0 is all of it. */
+  recentDays: RecentDays;
 }
 
 export interface SeenArticleStatuses {
@@ -44,6 +51,7 @@ export interface FilterSettings {
 const DEFAULT_PREFERENCES: UserPreferences = {
   hideSeenArticles: true,
   autoMarkAsSeen: true,
+  recentDays: DEFAULT_RECENT_DAYS,
 };
 
 const DEFAULT_FILTERS: FilterSettings = {
@@ -188,6 +196,17 @@ export function markManyAsSeen(articleIds: string[]): void {
   dispatchEventSafe("noctua:activity");
 }
 
+/** Undo for the above: these articles count as unseen again. */
+export function unmarkManyAsSeen(articleIds: string[]): void {
+  if (articleIds.length === 0) return;
+
+  const seen = getSeenArticles();
+  articleIds.forEach((articleId) => delete seen[articleId]);
+
+  setStorageItem(STORAGE_KEYS.SEEN_ARTICLES, seen);
+  dispatchEventSafe("noctua:activity");
+}
+
 export function clearSeenHistory(): void {
   if (!isBrowser()) return;
   try {
@@ -227,7 +246,15 @@ export function resurfaceRecommended(articleIds: string[]): string[] {
 // ============ Preferences ============
 
 export function getPreferences(): UserPreferences {
-  return getStorageItem(STORAGE_KEYS.PREFERENCES, DEFAULT_PREFERENCES);
+  const stored = getStorageItem<Partial<UserPreferences>>(
+    STORAGE_KEYS.PREFERENCES,
+    {},
+  );
+  return {
+    ...DEFAULT_PREFERENCES,
+    ...stored,
+    recentDays: toRecentDays(stored.recentDays),
+  };
 }
 
 export function setPreferences(prefs: Partial<UserPreferences>): void {

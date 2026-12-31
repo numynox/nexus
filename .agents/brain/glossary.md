@@ -27,11 +27,12 @@ mean something narrower than they look.
 | `sections` | Section | a user's named, ordered grouping of feeds — the personal arrangement of the shared catalogue. `icon` is a key from `SECTION_ICONS`, not an emoji. Sections have no colour — see `decisions/2026-09-06-sections-have-no-colour.md` |
 | `sections_feeds` | — | join table, carries the feed's `sort_order` within a section |
 | `article_reads` | — | **read**: durable, per-user, in the database; drives statistics |
-| `noctua_seen_articles` (localStorage) | — | **seen**: device-local, disposable; drives "hide what I've already looked at" |
+| `noctua_seen_articles` (localStorage) | — | **seen**: device-local, disposable; drives "hide what I've already looked at". "Mark all as seen" marks seen only, never read |
 | `article_stars` | Starred | **intent**, not history: what you meant to come back to. `/read` is where you have been, `/starred` is what you saved |
 | `noctua_recommendations` | Recommend / Recommended by … | one reader marking an article for **everyone** — the one deliberately shared thing in Noctua. Pinned above the days ("Recommended") for the others, once per device, then just highlighted. The request called it "notify"; there is no push notification (`decisions/2026-10-31-noctua-recommendations.md`) |
 | — | Library | Android only: the starred and read lists as one tab with two shelves; the web keeps `/starred` and `/read` |
 | end of the feed (`EndOfFeed`, the end panel) | Nothing new / That's everything | the panel after the last article, where pulling up refreshes. "Nothing new" when no article is left to show, "That's everything" below a list. The owl lives here (`decisions/2026-10-27-the-owl-at-the-end-of-the-feed.md`) |
+| older articles (`recentDays`, `olderIds`) | Feed goes back / Show N older articles | unseen articles from before the last days the feed covers (3 unless set otherwise, per device); left out until asked for at the end of the feed (`decisions/2026-12-31-the-feed-ends-after-the-recent-days.md`) |
 | the owl's year (`owlDay`, `OwlDay`) | (none) | what the owl's scene shows besides the owl and the sky, from the date alone and the same on both clients: the **season** on the branch, the day's **weather** (rolled, weighted by month), a **visitor** by day or by night (squirrel, robin, snail, bat…) and a **marked day** (Christmas, Nikolaus, New Year's Eve, Easter, Perseids, Halloween). Never stored (`decisions/2026-11-29-the-owls-year.md`) |
 
 "Read" and "seen" are two different things tracked in two different places.

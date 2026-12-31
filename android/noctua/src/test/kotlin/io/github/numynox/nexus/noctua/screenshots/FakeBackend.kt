@@ -21,7 +21,7 @@ import kotlinx.serialization.json.putJsonObject
 
 /**
  * A Supabase that answers every query Noctua makes with plausible data: four
- * sections over eight feeds, two days of articles, one story told by three
+ * sections over eight feeds, two days of articles and two older ones, one story told by three
  * feeds, a reading history for the statistics. Times are relative to now.
  */
 object FakeBackend {
@@ -71,6 +71,9 @@ object FakeBackend {
         Story(514, 2, 1_700, "Bundestag debates new rules for rental prices", "The coalition wants to extend the rent cap until 2029."),
         Story(515, 6, 1_800, "Hands-on with the new e-ink tablets for note-taking", "Three devices, one week, and a lot of handwriting.", image = false),
         Story(516, 8, 2_950, "Artemis crew completes final rehearsal before lunar flyby", "The four astronauts spent twelve hours in the capsule on the launch pad."),
+        // Older than the feed goes back: behind the button at its end.
+        Story(517, 5, 6_500, "The quiet comeback of repairable headphones", "Small makers are selling parts and screws instead of glue."),
+        Story(518, 7, 7_900, "Deep-sea microbes that breathe metal", "Samples from 4,000 metres down show a whole ecosystem living off manganese."),
     )
 
     /** One story told by three feeds — collapsed to one card. */

@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import {
     fetchReadArticlesForUser,
     getSession,
     markArticleAsReadForUser,
-    markArticlesAsReadForUser,
     fetchSimilarArticleGroups,
     fetchStarredArticleIdsForUser,
     starArticleForUser,
@@ -24,6 +23,7 @@
     markManyAsSeen,
     setDensity,
     setSortOrder,
+    unmarkManyAsSeen,
     type Density,
     type SeenArticleStatuses,
     type SortOrder,
@@ -41,6 +41,12 @@
     Star,
     Undo2,
   } from "lucide-svelte";
+  import {
+    DEFAULT_RECENT_DAYS,
+    olderIds,
+    recentDaysPhrase,
+    type RecentDays,
+  } from "../lib/recentWindow";
   import type { Article } from "../lib/types";
   import ArticleCard from "./ArticleCard.svelte";
   import NightOwl from "./NightOwl.svelte";
@@ -48,6 +54,8 @@
   interface Props {
     articles: Article[];
     onStatsChange?: (count: number) => void;
+    /** The older articles joined the list, which now has this many unseen. */
+    onExtend?: (count: number) => void;
     /** When true, only articles that have been marked read are shown */
     onlyRead?: boolean;
     /** When true, cards should not be dimmed/gray */
@@ -63,6 +71,7 @@
   let {
     articles,
     onStatsChange,
+    onExtend,
     onlyRead = false,
     noDim = false,
     onRefresh,
@@ -81,6 +90,11 @@
   let searchQuery = $state("");
   let hideSeenArticles = $state(true);
   let autoMarkAsSeen = $state(true);
+  let recentDays = $state<RecentDays>(DEFAULT_RECENT_DAYS);
+  /** Asked for with the button at the end; a refresh starts without them. */
+  let showOlder = $state(false);
+  /** When this list was loaded: the recent days count back from here. */
+  const loadedAt = Date.now();
   // Only render the list after initial storage/prefs are loaded to avoid
   // a flash of unfiltered articles on first paint.
   let initialized = $state(false);
@@ -267,8 +281,8 @@
     });
   }
 
-  // Filtered articles
-  let filteredArticles = $derived.by(() => {
+  /** What the filters let through, the older articles included. */
+  let candidateArticles = $derived.by(() => {
     // If we haven't loaded storage/prefs yet, render nothing to avoid
     // briefly showing articles that will immediately be hidden.
     if (!initialized) return [];
@@ -296,6 +310,58 @@
 
     return result;
   });
+
+  /**
+   * Older than the feed goes back, and so left out of it until asked for: the
+   * end, with the owl, comes after the recent days. A search looks through
+   * everything, and the read and starred pages are not the feed.
+   */
+  let olderArticleIds = $derived.by(() => {
+    if (onlyRead || onlyStarred || searchQuery) return new Set<string>();
+
+    return olderIds(
+      candidateArticles.map((article) => ({
+        id: article.id,
+        time: articleTime(article),
+      })),
+      similarGroups,
+      recentDays,
+      loadedAt,
+    );
+  });
+
+  let filteredArticles = $derived(
+    showOlder
+      ? candidateArticles
+      : candidateArticles.filter((article) => !olderArticleIds.has(article.id)),
+  );
+
+  let hiddenOlderCount = $derived(showOlder ? 0 : olderArticleIds.size);
+
+  /**
+   * Brings in the older articles and goes to the first of them: they land
+   * above the end panel, which would otherwise stay where it is on screen.
+   */
+  async function revealOlder() {
+    const before = new Set(navigableArticles.map((article) => article.id));
+    showOlder = true;
+    await tick();
+    onExtend?.(displayedUnreadAndUnseenCount);
+
+    const first = navigableArticles.find((article) => !before.has(article.id));
+    const element =
+      first && document.querySelector(`[data-article-id="${first.id}"]`);
+    if (!element) return;
+
+    // Clear of the sticky header and the day's heading under it.
+    window.scrollTo(
+      0,
+      element.getBoundingClientRect().top +
+        window.scrollY -
+        readingAreaTop() -
+        48,
+    );
+  }
 
   /** Everything drawn: pinned recommendations and the feed below them. */
   let shownCount = $derived(filteredArticles.length + pinnedArticles.length);
@@ -400,9 +466,9 @@
   let showShortcuts = $state(false);
   let focusedIndex = $state(-1);
   /** Articles the mark-all confirmation is waiting on, empty when it is shut. */
-  let pendingMarkRead = $state<string[]>([]);
-  let markReadDialog = $state<HTMLDialogElement | null>(null);
-  /** Articles marked read by the last bulk action, so it can be undone. */
+  let pendingMarkSeen = $state<string[]>([]);
+  let markSeenDialog = $state<HTMLDialogElement | null>(null);
+  /** Articles marked seen by the last bulk action, so it can be undone. */
   let undoable = $state<string[]>([]);
   let undoTimer: ReturnType<typeof setTimeout> | null = null;
   let refreshing = $state(false);
@@ -528,86 +594,59 @@
     return `${Math.round(minutes / (60 * 24))}d`;
   }
 
-  // ── Mark everything visible as read, with an undo ────────────────────────
+  // ── Mark everything visible as seen, with an undo ────────────────────────
   /**
-   * Marking a section read is the one action here that touches every article at
-   * once, and the toast that follows only lives for fifteen seconds. Confirm
-   * first; the undo stays for the fifteen seconds after that.
+   * Seen, not read: this clears the feed, and says nothing about what was
+   * opened, so the read history and the statistics stay what they are.
+   *
+   * It is the one action here that touches every article at once, and the
+   * toast that follows only lives for fifteen seconds. Confirm first; the undo
+   * stays for the fifteen seconds after that.
    */
-  function requestMarkAllRead() {
-    const ids = [...pinnedArticles, ...sortedArticles]
-      .filter((article) => !readArticles[article.id])
+  function requestMarkAllSeen() {
+    pendingMarkSeen = [...pinnedArticles, ...sortedArticles]
+      .filter((article) => !seenArticles[article.id])
       .map((article) => article.id);
-
-    if (ids.length === 0) return;
-
-    pendingMarkRead = ids;
   }
 
-  function confirmMarkAllRead() {
-    const ids = pendingMarkRead;
-    pendingMarkRead = [];
+  function confirmMarkAllSeen() {
+    const ids = pendingMarkSeen;
+    pendingMarkSeen = [];
 
     if (ids.length === 0) return;
 
-    const now = new Date().toISOString();
-    const optimistic = { ...optimisticReadArticles };
-    ids.forEach((id) => {
-      optimistic[id] = { timestamp: now };
-    });
-    optimisticReadArticles = optimistic;
+    markManyAsSeen(ids);
+    seenArticles = getSeenArticles();
 
     undoable = ids;
     if (undoTimer) clearTimeout(undoTimer);
     undoTimer = setTimeout(() => (undoable = []), 15000);
-
-    if (!userId) return;
-
-    markArticlesAsReadForUser(userId, ids)
-      .then(() => {
-        const persisted = { ...persistedReadArticles };
-        ids.forEach((id) => (persisted[id] = { timestamp: now }));
-        persistedReadArticles = persisted;
-      })
-      .catch((error) => console.warn("Failed to mark all read", error));
   }
 
-  function cancelMarkAllRead() {
-    pendingMarkRead = [];
+  function cancelMarkAllSeen() {
+    pendingMarkSeen = [];
   }
 
   $effect(() => {
-    const dialog = markReadDialog;
+    const dialog = markSeenDialog;
     if (!dialog) return;
 
-    if (pendingMarkRead.length > 0) {
+    if (pendingMarkSeen.length > 0) {
       if (!dialog.open) dialog.showModal();
     } else if (dialog.open) {
       dialog.close();
     }
   });
 
-  function undoMarkAllRead() {
+  function undoMarkAllSeen() {
     const ids = undoable;
     if (ids.length === 0) return;
 
     undoable = [];
     if (undoTimer) clearTimeout(undoTimer);
 
-    const optimistic = { ...optimisticReadArticles };
-    const persisted = { ...persistedReadArticles };
-    ids.forEach((id) => {
-      delete optimistic[id];
-      delete persisted[id];
-    });
-    optimisticReadArticles = optimistic;
-    persistedReadArticles = persisted;
-
-    if (!userId) return;
-
-    unmarkArticlesAsReadForUser(userId, ids).catch((error) =>
-      console.warn("Failed to undo", error),
-    );
+    unmarkManyAsSeen(ids);
+    seenArticles = getSeenArticles();
   }
 
   async function refresh() {
@@ -663,7 +702,7 @@
 
   function handleKeydown(event: KeyboardEvent) {
     // The confirmation dialog is modal; let it have the keyboard to itself.
-    if (pendingMarkRead.length > 0) return;
+    if (pendingMarkSeen.length > 0) return;
 
     const target = event.target as HTMLElement | null;
     const typing =
@@ -712,11 +751,11 @@
         break;
       case "a":
         event.preventDefault();
-        requestMarkAllRead();
+        if (!onlyRead && !onlyStarred) requestMarkAllSeen();
         break;
       case "u":
         event.preventDefault();
-        undoMarkAllRead();
+        undoMarkAllSeen();
         break;
       case "r":
         event.preventDefault();
@@ -741,7 +780,7 @@
     ["m", "Toggle read on the focused article"],
     ["s", "Star the focused article"],
     ["n", "Recommend it to everyone, or withdraw that"],
-    ["a", "Mark everything shown as read"],
+    ["a", "Mark everything shown as seen"],
     ["u", "Undo that"],
     ["r", "Refresh"],
     ["?", "This list"],
@@ -812,7 +851,7 @@
   // Ask Postgres which of these are the same story. Failing is not fatal: with
   // no groups every article maps to itself and the list is simply uncollapsed.
   $effect(() => {
-    const ids = filteredArticles.map((article) => article.id);
+    const ids = candidateArticles.map((article) => article.id);
     if (ids.length === 0) return;
 
     let cancelled = false;
@@ -846,6 +885,7 @@
     searchQuery = filters.searchQuery;
     hideSeenArticles = prefs.hideSeenArticles;
     autoMarkAsSeen = prefs.autoMarkAsSeen;
+    recentDays = prefs.recentDays;
 
     getSession()
       .then((session) => {
@@ -879,6 +919,7 @@
     window.addEventListener("preferencesChanged", ((e: CustomEvent) => {
       hideSeenArticles = e.detail.hideSeenArticles;
       autoMarkAsSeen = e.detail.autoMarkAsSeen;
+      recentDays = e.detail.recentDays;
 
       // Update scroll detection when autoMarkAsSeen changes
       if (autoMarkAsSeen && !scrollHandler) {
@@ -1038,15 +1079,15 @@
         {/if}
       </button>
 
-      {#if !onlyRead}
+      {#if !onlyRead && !onlyStarred}
         <button
           type="button"
           class="btn btn-ghost btn-sm gap-1"
-          onclick={requestMarkAllRead}
-          title="Mark everything shown as read"
+          onclick={requestMarkAllSeen}
+          title="Mark everything shown as seen"
         >
           <CheckCheck class="h-4 w-4" />
-          <span class="hidden sm:inline">Mark read</span>
+          <span class="hidden sm:inline">Mark seen</span>
         </button>
       {/if}
 
@@ -1333,21 +1374,21 @@
   <div class="h-16"></div>
 {/if}
 
-<dialog class="modal" bind:this={markReadDialog} onclose={cancelMarkAllRead}>
+<dialog class="modal" bind:this={markSeenDialog} onclose={cancelMarkAllSeen}>
   <div class="modal-box">
     <h3 class="text-lg font-bold">
-      Mark {pendingMarkRead.length}
-      {pendingMarkRead.length === 1 ? "article" : "articles"} as read?
+      Mark {pendingMarkSeen.length}
+      {pendingMarkSeen.length === 1 ? "article" : "articles"} as seen?
     </h3>
     <p class="py-4 text-sm text-base-content/70">
-      Everything currently shown is marked read. You can undo it for fifteen
-      seconds afterwards.
+      Everything currently shown counts as seen on this device. Your read
+      history does not change. You can undo it for fifteen seconds afterwards.
     </p>
     <div class="modal-action">
-      <button class="btn btn-ghost" onclick={cancelMarkAllRead}>Cancel</button>
-      <button class="btn btn-primary gap-1" onclick={confirmMarkAllRead}>
+      <button class="btn btn-ghost" onclick={cancelMarkAllSeen}>Cancel</button>
+      <button class="btn btn-primary gap-1" onclick={confirmMarkAllSeen}>
         <CheckCheck class="h-4 w-4" />
-        Mark read
+        Mark seen
       </button>
     </div>
   </div>
@@ -1368,8 +1409,8 @@
 {#if undoable.length > 0}
   <div class="toast toast-center toast-bottom z-50">
     <div class="alert alert-info shadow-lg">
-      <span>{undoable.length} marked read</span>
-      <button class="btn btn-ghost btn-sm gap-1" onclick={undoMarkAllRead}>
+      <span>{undoable.length} marked seen</span>
+      <button class="btn btn-ghost btn-sm gap-1" onclick={undoMarkAllSeen}>
         <Undo2 class="h-4 w-4" />
         Undo
       </button>
@@ -1430,8 +1471,12 @@
       </h3>
       <p class="mb-6 px-6 text-base-content/60 md:px-16">
         {shownCount === 0
-          ? "Every article here has been seen, or your filters hide the rest. Pull up or refresh for what came in since."
-          : "Refresh to fetch what came in since and clear what you've seen."}
+          ? hiddenOlderCount > 0
+            ? `You have seen everything from ${recentDaysPhrase(recentDays)}. Pull up or refresh for what came in since.`
+            : "Every article here has been seen, or your filters hide the rest. Pull up or refresh for what came in since."
+          : hiddenOlderCount > 0
+            ? `That was ${recentDaysPhrase(recentDays)}. Refresh to fetch what came in since and clear what you've seen.`
+            : "Refresh to fetch what came in since and clear what you've seen."}
       </p>
       <div class="flex items-center justify-center gap-3">
         <button
@@ -1441,6 +1486,12 @@
         >
           Refresh
         </button>
+        {#if hiddenOlderCount > 0}
+          <button class="btn btn-ghost" onclick={() => void revealOlder()}>
+            Show {hiddenOlderCount} older
+            {hiddenOlderCount === 1 ? "article" : "articles"}
+          </button>
+        {/if}
       </div>
 
       {#if onRefresh}

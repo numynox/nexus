@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -149,6 +150,10 @@ fun EndOfFeed(
     now: ZonedDateTime,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Articles older than the last [recentDays], left out until [onShowOlder]. */
+    older: Int = 0,
+    recentDays: Int = 0,
+    onShowOlder: () -> Unit = {},
     /** The list's side padding, which the scene reaches across so the branch comes in from the screen's edge. */
     bleed: Dp = 16.dp,
     /** The owl's day, if not the one [now] falls on: the screenshot tests pin it. */
@@ -367,7 +372,9 @@ fun EndOfFeed(
                 ready -> "Let go to send the owl"
                 checked -> "Checked just now. Nothing has come in since."
                 motion.sleeping && empty -> "The owl naps by day. Pull up to wake it and look for new articles."
+                empty && older > 0 -> "You have seen everything from ${recentDaysPhrase(recentDays)}. Pull up or refresh for what came in since."
                 empty -> "Every article here has been seen. Pull up or refresh for what came in since."
+                older > 0 -> "That was ${recentDaysPhrase(recentDays)}. Pull up to fetch what came in since and clear what you've seen."
                 else -> "Pull up to fetch what came in since and clear what you've seen."
             },
             style = MaterialTheme.typography.bodyMedium,
@@ -380,8 +387,16 @@ fun EndOfFeed(
             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("Refresh", modifier = Modifier.padding(start = 8.dp))
         }
+        if (older > 0) {
+            TextButton(onClick = onShowOlder, enabled = !refreshing) {
+                Text(if (older == 1) "Show 1 older article" else "Show $older older articles")
+            }
+        }
     }
 }
+
+/** "the last day" / "the last 3 days" */
+private fun recentDaysPhrase(days: Int) = if (days == 1) "the last day" else "the last $days days"
 
 /** Between the scene and the title: room for what hangs low from the branch, as Christmas's bauble does. */
 private val BelowScene = 20.dp
