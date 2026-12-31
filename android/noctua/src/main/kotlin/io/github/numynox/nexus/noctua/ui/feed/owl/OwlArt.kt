@@ -251,7 +251,7 @@ object OwlArt {
     )
     val Robin = listOf(
         ArtPart("bird", listOf(
-            ArtShape("M 7 -12 L 19 -7 L 17 -3 L 6 -7 Z", fill = "#6f5c45"),
+            ArtShape("M 7 -12 L 19 -7 L 17 -3 L 6 -7 Z", fill = "#5f4e3a"),
             ArtShape("M -10.5 -11 A 10.5 9.5 0 1 0 10.5 -11 A 10.5 9.5 0 1 0 -10.5 -11 Z", fill = "#86704f"),
             ArtShape("M -10.8 -9.6 A 6.9 7.6 0 1 0 3 -9.6 A 6.9 7.6 0 1 0 -10.8 -9.6 Z", fill = "#e8693a"),
             ArtShape("M -6 -5 A 5 3.4 0 1 0 4 -5 A 5 3.4 0 1 0 -6 -5 Z", fill = "#f3e4d0"),
@@ -260,16 +260,16 @@ object OwlArt {
             ArtShape("M -11.6 -20.4 L -16.4 -19.2 L -11.6 -17.8 Z", fill = "#6b5641"),
             ArtShape("M -9.3 -21.2 A 1.3 1.3 0 1 0 -6.7 -21.2 A 1.3 1.3 0 1 0 -9.3 -21.2 Z", fill = "#141414"),
             ArtShape("M -8.85 -21.6 A 0.45 0.45 0 1 0 -7.95 -21.6 A 0.45 0.45 0 1 0 -8.85 -21.6 Z", fill = "#ffffff"),
-            ArtShape("M -2 -10 C 2 -14 8 -13 9 -8", stroke = "#6f5c45", width = 1.4f),
+            ArtShape("M -0.6 -13.6 C 0.6 -17.4 6.4 -17 10 -12.6 C 12.4 -9.6 14.4 -7.6 17 -5.6 C 11 -4.2 3.4 -4.4 0.6 -8.6 C -0.6 -10.4 -1 -12 -0.6 -13.6 Z", fill = "#6f5c45"),
+            ArtShape("M 5.6 -7.6 C 8.4 -6.4 11 -5.9 13.4 -5.8 M 6.6 -10 C 9 -8.4 11 -7.4 13.2 -6.7", stroke = "#5a4a37", width = 0.7f),
             ArtShape("M -3 -2 L -4 1 M 2 -2 L 2 1", stroke = "#4a3a2c", width = 1.2f),
         )),
     )
     val BlueTit = listOf(
         ArtPart("bird", listOf(
-            ArtShape("M 7 -12 L 18 -8 L 16 -4 L 6 -7 Z", fill = "#4c7fc4"),
+            ArtShape("M 7 -12 L 18 -8 L 16 -4 L 6 -7 Z", fill = "#35609c"),
             ArtShape("M -10 -11 A 10 9 0 1 0 10 -11 A 10 9 0 1 0 -10 -11 Z", fill = "#f1cf3e"),
             ArtShape("M -2 -15 C 4 -19 10 -15 9 -8 C 5 -10 1 -12 -2 -15 Z", fill = "#7aa35a"),
-            ArtShape("M 0 -14 C 4 -14 9 -11 9 -8", stroke = "#4c7fc4", width = 2.4f),
             ArtShape("M -5 -12.5 C -5.6 -9 -5.2 -6 -4 -3.8", stroke = "#1f2a4a", width = 1.2f),
             ArtShape("M -11.6 -20 A 6.6 6.6 0 1 0 1.6 -20 A 6.6 6.6 0 1 0 -11.6 -20 Z", fill = "#fbfbf6", stroke = "\$snowEdge", width = 0.6f),
             ArtShape("M -11.5 -21 A 6.6 6.6 0 0 1 1.5 -21 C -3 -23 -8 -23 -11.5 -21 Z", fill = "#3f7fd0"),
@@ -278,6 +278,9 @@ object OwlArt {
             ArtShape("M -11.4 -18.4 L -14.6 -17.6 L -11.4 -16.8 Z", fill = "#5a6070"),
             ArtShape("M -9.1 -19.6 A 1.1 1.1 0 1 0 -6.9 -19.6 A 1.1 1.1 0 1 0 -9.1 -19.6 Z", fill = "#141414"),
             ArtShape("M -8.8 -20 A 0.45 0.45 0 1 0 -7.9 -20 A 0.45 0.45 0 1 0 -8.8 -20 Z", fill = "#ffffff"),
+            ArtShape("M -0.6 -13.6 C 0.6 -17.4 6.4 -17 10 -12.6 C 12.4 -9.6 14.4 -7.6 17 -5.6 C 11 -4.2 3.4 -4.4 0.6 -8.6 C -0.6 -10.4 -1 -12 -0.6 -13.6 Z", fill = "#4c7fc4"),
+            ArtShape("M 2 -9.2 C 4 -10.2 5.4 -11.6 6.4 -13.6", stroke = "#fbfbf6", width = 1.3f),
+            ArtShape("M 7 -7.4 C 9.4 -6.4 11.4 -6 13.6 -5.8 M 8.2 -9.6 C 10 -8.2 11.6 -7.3 13.4 -6.7", stroke = "#35609c", width = 0.7f),
             ArtShape("M -3 -2 L -4 1 M 2 -2 L 2 1", stroke = "#5a6070", width = 1.2f),
         )),
     )
